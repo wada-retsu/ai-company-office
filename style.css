@@ -391,6 +391,23 @@ h1, h2, h3, p { margin: 0; }
 .timeline.sns .tl-item.msg { align-items: flex-start; }
 .mention { color: var(--accent, #2563eb); font-weight: 700; }
 .sns-note { margin: 12px 0 0; line-height: 1.6; }
+.sns-compose { margin: 0 0 12px; }
+.sns-compose textarea {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; line-height: 1.5;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); resize: vertical;
+}
+.sns-compose-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.sns-compose-row button {
+  font: inherit; font-size: 14px; font-weight: 700; padding: 7px 18px; border-radius: 99px;
+  border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); cursor: pointer;
+}
+#reply-context { cursor: pointer; margin: 0 0 6px; }
+.tl-reply-btn {
+  font: inherit; font-size: 12px; padding: 1px 10px; border-radius: 99px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--muted, inherit);
+}
+.timeline.sns .tl-item.reply { margin-left: 44px; }
 
 .tl-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .tl-filters button {

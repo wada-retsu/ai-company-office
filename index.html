@@ -132,6 +132,15 @@
           <h2 id="timeline-title">社内SNS</h2>
           <span class="muted small">新しい順</span>
         </div>
+        <div class="sns-compose">
+          <p id="reply-context" class="muted small" hidden></p>
+          <textarea id="sns-input" rows="2" placeholder="例：@律 これお願いします／@うらら これ確認して"></textarea>
+          <div class="sns-compose-row">
+            <span class="muted small">れつ（社長）として投稿します</span>
+            <button id="sns-send" type="button">投稿する</button>
+          </div>
+          <p id="sns-error" class="banner banner-error" role="alert" hidden></p>
+        </div>
         <div id="tl-filters" class="tl-filters" role="group" aria-label="タイムラインの絞り込み">
           <button type="button" data-filter="all" class="active">全て</button>
           <button type="button" data-filter="meeting">会議</button>
@@ -141,7 +150,7 @@
         </div>
         <ol id="timeline" class="timeline sns"></ol>
         <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
-        <p class="muted small sns-note">投稿は社員が作業の開始・受け渡し・完了・エスカレーション（@うらら宛）のたびに自動で投稿します。社長が投稿できる欄は、権限設定を追加してから開放予定です。</p>
+        <p class="muted small sns-note">社員は作業の開始・受け渡し・完了・エスカレーション（@うらら宛）のたびに投稿します。社長の投稿には、担当から「承知しました」の返信が付きます。</p>
       </section>
     </div>
   </main>

@@ -34,6 +34,7 @@ const EVENT_FIELDS = {
   type:    ['event_type', 'type', 'kind', 'category'],
   message: ['text', 'message', 'summary', 'content', 'detail', 'description', 'title', 'body'],
   target:  ['target', 'to', 'waiting_for'],
+  parent:  ['parent_id'],
 };
 
 /* 既定の社員名簿（DBに名前・役割・MBTI・画像が無い場合もこの値で表示する） */
@@ -100,6 +101,7 @@ const state = {
   userId: null,
   firstLoadDone: false,
   timelineFilter: 'all',
+  replyTo: null,
 };
 
 /* ---------- ユーティリティ ---------- */
@@ -670,6 +672,14 @@ function renderEventItem(ev, isNew) {
     chip.textContent = tag;
     meta.appendChild(chip);
   }
+  if (isMessage) {
+    const rb = document.createElement('button');
+    rb.type = 'button';
+    rb.className = 'tl-reply-btn';
+    rb.textContent = '返信';
+    rb.addEventListener('click', () => setReplyTo(ev, actorName));
+    meta.appendChild(rb);
+  }
   const target = pick(ev, EVENT_FIELDS.target);
   if (target !== undefined && target !== actorRaw) {
     const tg = document.createElement('span');
@@ -698,9 +708,72 @@ function renderEventItem(ev, isNew) {
 function renderTimeline(newKeys = new Set()) {
   const ol = $('#timeline');
   const visible = state.events.filter(eventMatchesFilter);
-  ol.replaceChildren(...visible.map((ev) => renderEventItem(ev, newKeys.has(eventKey(ev)))));
+  const keys = new Set(visible.map((ev) => eventKey(ev)));
+  const repliesOf = new Map();
+  const tops = [];
+  for (const ev of visible) {
+    const pid = pick(ev, EVENT_FIELDS.parent);
+    if (pid !== undefined && pid !== null && keys.has(String(pid)) && String(pid) !== eventKey(ev)) {
+      if (!repliesOf.has(String(pid))) repliesOf.set(String(pid), []);
+      repliesOf.get(String(pid)).push(ev);
+    } else tops.push(ev);
+  }
+  const items = [];
+  for (const ev of tops) {
+    items.push(renderEventItem(ev, newKeys.has(eventKey(ev))));
+    const reps = (repliesOf.get(eventKey(ev)) || []).slice().reverse();
+    for (const r of reps) {
+      const li = renderEventItem(r, newKeys.has(eventKey(r)));
+      li.classList.add('reply');
+      items.push(li);
+    }
+  }
+  ol.replaceChildren(...items);
   $('#timeline-empty').hidden = visible.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
+}
+
+/* 社長（れつ）の投稿・返信 */
+function setReplyTo(ev, actorName) {
+  const ctx = $('#reply-context');
+  if (!ev) {
+    state.replyTo = null;
+    if (ctx) { ctx.hidden = true; ctx.textContent = ''; }
+    return;
+  }
+  state.replyTo = eventKey(ev);
+  if (ctx) {
+    const m = pick(ev, EVENT_FIELDS.message);
+    const excerpt = typeof m === 'string' ? m.replace(/^【[^】]{1,12}】\s*/, '').slice(0, 40) : '';
+    ctx.textContent = `${actorName || ''}への返信中：「${excerpt}…」（クリックで解除）`;
+    ctx.hidden = false;
+  }
+  const ta = $('#sns-input');
+  if (ta) ta.focus();
+}
+
+function setupCompose() {
+  const btn = $('#sns-send');
+  const ta = $('#sns-input');
+  const ctx = $('#reply-context');
+  if (!btn || !ta) return;
+  if (ctx) ctx.addEventListener('click', () => setReplyTo(null));
+  btn.addEventListener('click', async () => {
+    const text = ta.value.trim();
+    if (!text) return;
+    const payload = { employee_id: 'retsu', kind: 'message', text };
+    if (state.replyTo) payload.parent_id = Number(state.replyTo);
+    const { error } = await sb.from(EVENTS_TABLE).insert(payload);
+    const errEl = $('#sns-error');
+    if (error) {
+      errEl.textContent = `投稿できませんでした。設定SQL（supabase-owner-actions-2.sql）の実行後に使えます。（${error.message}）`;
+      errEl.hidden = false;
+      return;
+    }
+    errEl.hidden = true;
+    ta.value = '';
+    setReplyTo(null);
+  });
 }
 
 function setupTabs() {
@@ -975,6 +1048,7 @@ async function main() {
   setupDetail();
   setupTimelineFilter();
   setupTabs();
+  setupCompose();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');
