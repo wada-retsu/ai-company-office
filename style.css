@@ -247,12 +247,13 @@ h1, h2, h3, p { margin: 0; }
   align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .05em;
   border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; color: var(--muted);
 }
-.engine-badge {
-  position: absolute; top: -5px; left: -5px; z-index: 2;
-  width: 22px; height: 22px; border-radius: 7px;
-  background: #fff; box-shadow: 0 0 0 2px var(--surface, #fff), 0 1px 4px rgba(0,0,0,.25);
+.avatar img.engine-badge {
+  position: absolute; top: -4px; left: -4px; z-index: 2;
+  width: 24px; height: 24px; border-radius: 0; object-fit: contain;
+  background: transparent;
+  filter: drop-shadow(0 0 2px rgba(255,255,255,.95)) drop-shadow(0 1px 2px rgba(0,0,0,.35));
 }
-.org-member .engine-badge { width: 17px; height: 17px; top: -4px; left: -4px; border-radius: 5px; }
+.org-member .avatar img.engine-badge { width: 19px; height: 19px; top: -3px; left: -3px; }
 .status-pill {
   flex: none; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
   background: var(--st-bg); color: var(--text); border: 1px solid var(--st);
