@@ -63,6 +63,7 @@
     <nav class="tabs" aria-label="表示切替">
       <button type="button" data-tab="office" class="active">オフィス</button>
       <button type="button" data-tab="sns">社内SNS</button>
+      <button type="button" data-tab="meetings">会議</button>
     </nav>
 
     <div id="view-office">
@@ -86,14 +87,14 @@
         <div class="org-connector" aria-hidden="true"></div>
         <div class="org-level">
           <div class="org-node org-leader" data-leader="urara">
-            <div class="avatar">
+            <div class="avatar" data-mention="うらら" title="クリックでメンション">
               <img src="https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png" alt="うららの顔画像" width="64" height="64">
               <span class="avatar-fallback" aria-hidden="true">う</span>
               <img class="engine-badge" src="https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-muse.png" alt="" title="Muse">
             </div>
             <div class="org-leader-text">
               <div class="org-leader-head">
-                <span class="org-badge">統括</span>
+                <span class="org-badge">秘書</span>
                 <span class="org-name">うらら</span>
               </div>
               <span class="org-leader-doing" hidden></span>
@@ -107,14 +108,6 @@
     </section>
 
     <div class="layout">
-      <section class="panel" aria-labelledby="staff-title">
-        <div class="panel-head">
-          <h2 id="staff-title">社員</h2>
-          <span id="staff-summary" class="muted small"></span>
-        </div>
-        <div id="staff-grid" class="staff-grid"></div>
-      </section>
-
       <section class="panel" aria-labelledby="credits-title">
         <div class="panel-head">
           <h2 id="credits-title">クレジット</h2>
@@ -151,6 +144,17 @@
         <ol id="timeline" class="timeline sns"></ol>
         <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
         <p class="muted small sns-note">社員は作業の開始・受け渡し・完了・エスカレーション（@うらら宛）のたびに投稿します。社長の投稿には、担当から「承知しました」の返信が付きます。</p>
+      </section>
+    </div>
+
+    <div id="view-meetings" hidden>
+      <section class="panel" aria-labelledby="meetings-title">
+        <div class="panel-head">
+          <h2 id="meetings-title">会議（議事録）</h2>
+          <span class="muted small">新しい順</span>
+        </div>
+        <ol id="meeting-list" class="timeline sns"></ol>
+        <p id="meetings-empty" class="muted empty">まだ議事録はありません。朝会（平日）・週次会議（月曜）の終了後に、実が議事録スレッドを作成します。</p>
       </section>
     </div>
   </main>

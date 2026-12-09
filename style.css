@@ -183,32 +183,33 @@ h1, h2, h3, p { margin: 0; }
 }
 .org-members {
   position: relative;
-  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px;
+  display: flex; flex-direction: column; gap: 14px;
   width: 100%; padding-top: 16px;
 }
-.org-members::before {
-  content: ""; position: absolute; top: 0; left: calc(100% / 12); right: calc(100% / 12);
-  height: 2px; background: var(--border);
+.org-group {
+  border: 1px solid var(--border); border-radius: 14px;
+  padding: 10px 12px 12px; background: var(--surface);
 }
+.org-group-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+.org-group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .org-member {
   position: relative;
-  display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
-  padding: 10px 4px 8px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 4px; text-align: left;
+  padding: 8px 10px; border-radius: 12px;
   background: var(--st-bg); border: 1px solid color-mix(in srgb, var(--st) 45%, transparent);
-  min-width: 0;
+  min-width: 0; cursor: pointer;
 }
-.org-member::before {
-  content: ""; position: absolute; top: -17px; left: 50%; width: 2px; height: 16px;
-  background: var(--border); transform: translateX(-50%);
-}
-.org-member .avatar { width: 44px; height: 44px; }
-.org-member-name { font-weight: 700; font-size: 14px; }
-.org-member-role { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.org-member-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.org-member .avatar { width: 44px; height: 44px; flex: none; cursor: pointer; }
+.org-member-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.org-member-namerow { display: flex; align-items: center; gap: 6px; }
+.org-member-name { font-weight: 700; font-size: 14px; white-space: nowrap; }
+.org-member-role { font-size: 11px; color: var(--muted); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .org-member-doing {
-  width: 100%; margin-top: 2px; padding: 0 2px;
+  width: 100%; padding: 0 2px;
   font-size: 11px; line-height: 1.35; color: var(--text); word-break: break-word;
   display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden;
 }
 /* 待ちの社員の「何待ちか」（アニメーションなし。waiting 色寄りの控えめな文字色） */
 .org-member-waiting {
@@ -216,13 +217,11 @@ h1, h2, h3, p { margin: 0; }
   font-size: 11px; line-height: 1.35; word-break: break-word;
   color: color-mix(in srgb, var(--st-waiting) 55%, var(--muted));
   display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden;
   animation: none;
 }
 @media (max-width: 720px) {
-  .org-members { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .org-members::before { display: none; }
-  .org-member::before { display: none; }
+  .org-group-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
 
 /* ===== アバター ===== */

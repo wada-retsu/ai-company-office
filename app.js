@@ -51,7 +51,7 @@ const ROSTER = [
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
   { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
-  { slug: 'urara', name: 'うらら', role: '統括', aliases: ['manager', 'lead', '統括'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
+  { slug: 'urara', name: 'うらら', role: '秘書', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
 ];
 
 function engineKind(engine) {
@@ -328,26 +328,42 @@ function renderEmployees(changedSlug) {
   const employees = buildEmployees();
   renderLeaderStatus();
 
-  // 組織図
+  // 組織図（エンジン別の大きい枠に、横長タイルで社員を配置）
   const org = $('#org-members');
-  org.replaceChildren(...employees.map((e) => {
+  const buildTile = (e) => {
     const node = document.createElement('div');
     node.className = 'org-member';
     node.dataset.status = e.status;
     node.dataset.slug = e.slug;
     node.title = `${e.name}（${e.role}）: ${STATUS_LABELS[e.status]}`;
     const av = makeAvatar(e.avatar, e.name);
+    av.dataset.mention = e.name;
     const dot = document.createElement('span');
     dot.className = 'avatar-status';
     av.appendChild(dot);
+    setEngineBadge(av, e.engine);
+    const textBox = document.createElement('div');
+    textBox.className = 'org-member-text';
+    const nameRow = document.createElement('div');
+    nameRow.className = 'org-member-namerow';
     const name = document.createElement('span');
     name.className = 'org-member-name';
     name.textContent = e.name;
+    nameRow.appendChild(name);
+    if (e.mbti) {
+      const mb = document.createElement('span');
+      mb.className = 'mbti';
+      mb.textContent = e.mbti;
+      nameRow.appendChild(mb);
+    }
     const role = document.createElement('span');
     role.className = 'org-member-role';
     role.textContent = e.role;
-    setEngineBadge(av, e.engine);
-    node.append(av, name, role);
+    textBox.append(nameRow, role);
+    const mainRow = document.createElement('div');
+    mainRow.className = 'org-member-main';
+    mainRow.append(av, textBox);
+    node.append(mainRow);
     // 作業中の社員は「何をしているか」を短く表示（空なら要素自体を出さない）
     const doingText = e.status === 'working' ? String(e.doing || '').trim() : '';
     if (doingText) {
@@ -367,13 +383,32 @@ function renderEmployees(changedSlug) {
       node.append(waiting);
     }
     return node;
+  };
+  const orgGroups = [
+    { label: 'Claude Code', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
+    { label: 'ChatGPT', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => engineKind(e.engine) !== 'claude') },
+  ];
+  org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
+    const box = document.createElement('div');
+    box.className = 'org-group';
+    const head = document.createElement('div');
+    head.className = 'org-group-head';
+    const ic = document.createElement('img');
+    ic.src = g.icon; ic.alt = ''; ic.width = 20; ic.height = 20;
+    const lb = document.createElement('span');
+    lb.textContent = `${g.label}（${g.members.length}人）`;
+    head.append(ic, lb);
+    const gridEl = document.createElement('div');
+    gridEl.className = 'org-group-grid';
+    gridEl.replaceChildren(...g.members.map(buildTile));
+    box.append(head, gridEl);
+    return box;
   }));
-  if (employees.length !== 6) org.style.gridTemplateColumns = `repeat(${Math.min(employees.length, 6)}, minmax(0, 1fr))`;
-  else org.style.removeProperty('grid-template-columns');
 
-  // 社員カード
+  // 社員カード（名簿パネルが無い場合はスキップ）
   const grid = $('#staff-grid');
   const tpl = $('#staff-card-tpl');
+  if (grid && tpl) {
   const existing = new Map([...grid.children].map((c) => [c.dataset.slug, c]));
   const cards = employees.map((e) => {
     let card = existing.get(e.slug);
@@ -416,8 +451,10 @@ function renderEmployees(changedSlug) {
   grid.replaceChildren(...cards);
 
   const counts = employees.reduce((acc, e) => ((acc[e.status] = (acc[e.status] || 0) + 1), acc), {});
-  $('#staff-summary').textContent = Object.keys(STATUS_LABELS)
+  const summaryEl = $('#staff-summary');
+  if (summaryEl) summaryEl.textContent = Object.keys(STATUS_LABELS)
     .filter((k) => counts[k]).map((k) => `${STATUS_LABELS[k]} ${counts[k]}`).join(' / ');
+  }
 }
 
 /* ---------- クレジット（使用量の見える化） ---------- */
@@ -503,12 +540,18 @@ function renderCredits(rows, statusRows) {
   const cards = [];
   const ccW = sum('claude-code', weekStart);
   const ccM = sum('claude-code', monthStart);
-  cards.push(creditsCard('Claude Code（匠・律）', [
+  const ccCard = creditsCard('Claude Code（匠・律）', [
     ['今週', `${fmtCompact.format(ccW.total)} トークン`],
     ['今月', `${fmtCompact.format(ccM.total)} トークン`],
     ['今月の出力', fmtCompact.format(ccM.output)],
     ['今月のセッション', `${ccM.sessions}`],
-  ], 'PCのセッションログから毎朝集計'));
+  ], 'PCのセッションログから毎朝集計');
+  const ccSt = statusRows.find((r) => r.engine === 'claude-code');
+  if (ccSt) {
+    ccCard.append(rateBar('直近5時間の使用率', ccSt.primary_pct));
+    ccCard.append(rateBar('週間枠の使用率', ccSt.secondary_pct));
+  }
+  cards.push(ccCard);
 
   const cxW = sum('codex', weekStart);
   const cxM = sum('codex', monthStart);
@@ -643,7 +686,9 @@ function renderEventItem(ev, isNew) {
   const actorRaw = pick(ev, EVENT_FIELDS.actor);
   const person = findPerson(actorRaw);
   const actorName = person ? person.name : (actorRaw !== undefined ? String(actorRaw) : 'システム');
-  li.appendChild(makeAvatar(person && person.avatar, actorName));
+  const tlAv = makeAvatar(person && person.avatar, actorName);
+  if (person && person.slug !== 'retsu') tlAv.dataset.mention = actorName;
+  li.appendChild(tlAv);
 
   const main = document.createElement('div');
   main.className = 'tl-main';
@@ -731,6 +776,33 @@ function renderTimeline(newKeys = new Set()) {
   ol.replaceChildren(...items);
   $('#timeline-empty').hidden = visible.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
+  renderMeetings();
+}
+
+/* アイコンクリックでメンションを入力欄へ */
+function insertMention(name) {
+  const tabBtn = document.querySelector('.tabs button[data-tab="sns"]');
+  if (tabBtn) tabBtn.click();
+  const ta = $('#sns-input');
+  if (!ta) return;
+  const ins = `@${name} `;
+  if (document.activeElement === ta && typeof ta.selectionStart === 'number') {
+    const s = ta.selectionStart;
+    ta.value = ta.value.slice(0, s) + ins + ta.value.slice(ta.selectionEnd);
+    ta.selectionStart = ta.selectionEnd = s + ins.length;
+  } else {
+    ta.value += (ta.value && !/\s$/.test(ta.value) ? ' ' : '') + ins;
+  }
+  ta.focus();
+}
+function setupMentions() {
+  document.addEventListener('click', (ev) => {
+    const av = ev.target.closest('.avatar[data-mention]');
+    if (!av) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    insertMention(av.dataset.mention);
+  }, true);
 }
 
 /* 社長（れつ）の投稿・返信 */
@@ -784,6 +856,8 @@ function setupTabs() {
   const apply = () => {
     $('#view-office').hidden = current !== 'office';
     $('#view-sns').hidden = current !== 'sns';
+    const mv = $('#view-meetings');
+    if (mv) mv.hidden = current !== 'meetings';
     for (const b of tabs.querySelectorAll('button')) b.classList.toggle('active', b.dataset.tab === current);
     try { localStorage.setItem('office-tab', current); } catch (e) { /* noop */ }
   };
@@ -794,6 +868,29 @@ function setupTabs() {
     apply();
   });
   apply();
+}
+
+/* 会議タブ：会議ごとの議事録スレッド（議事録投稿＋発言リプライ） */
+const MEETING_TAGS = ['朝会', '週次会議', '臨時会議', '会議'];
+function renderMeetings() {
+  const list = $('#meeting-list');
+  if (!list) return;
+  const tops = state.events.filter((ev) => MEETING_TAGS.includes(eventTag(ev) || ''));
+  const items = [];
+  for (const ev of tops) {
+    items.push(renderEventItem(ev, false));
+    const reps = state.events
+      .filter((r) => String(pick(r, EVENT_FIELDS.parent)) === eventKey(ev))
+      .slice().reverse();
+    for (const r of reps) {
+      const li = renderEventItem(r, false);
+      li.classList.add('reply');
+      items.push(li);
+    }
+  }
+  list.replaceChildren(...items);
+  const empty = $('#meetings-empty');
+  if (empty) empty.hidden = tops.length > 0;
 }
 
 function setupTimelineFilter() {
@@ -1049,6 +1146,7 @@ async function main() {
   setupTimelineFilter();
   setupTabs();
   setupCompose();
+  setupMentions();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');
