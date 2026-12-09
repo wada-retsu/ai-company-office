@@ -52,6 +52,7 @@ const ROSTER = [
 const LEADERS = [
   { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
   { slug: 'urara', name: 'うらら', role: '秘書', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
+  { slug: 'yui', name: '結', role: '編集', aliases: ['editor', '編集', 'まとめ役', '編集担当'] },
 ];
 
 function engineKind(engine) {
@@ -287,11 +288,17 @@ function findLeaderRow(slug) {
 
 /** 組織図のうららノードへ status / current_task / waiting_for を反映（行が無い・取得前は作業内容を出さない） */
 function renderLeaderStatus() {
-  const node = document.querySelector('.org-leader[data-leader="urara"]');
+  for (const p of LEADERS) {
+    if (p.slug === 'retsu') continue;
+    renderLeaderStatusFor(p);
+  }
+}
+function renderLeaderStatusFor(p) {
+  const node = document.querySelector(`.org-leader[data-leader="${p.slug}"]`);
   if (!node) return;
   const doingEl = node.querySelector('.org-leader-doing');
   const waitingEl = node.querySelector('.org-leader-waiting');
-  const row = findLeaderRow('urara');
+  const row = findLeaderRow(p.slug);
 
   let status = null;
   let doingText = '';
@@ -304,7 +311,7 @@ function renderLeaderStatus() {
 
   if (status) {
     node.dataset.status = status;
-    node.title = `うらら（統括）: ${STATUS_LABELS[status]}`;
+    node.title = `${p.name}（${p.role}）: ${STATUS_LABELS[status]}`;
   } else {
     delete node.dataset.status;
     node.removeAttribute('title');
@@ -662,7 +669,7 @@ function eventMatchesFilter(ev) {
   return tag !== null && (TAG_CATEGORIES[state.timelineFilter] || []).includes(tag);
 }
 
-const MENTION_NAMES = ['全員', 'うらら', 'れつ', '葉月', '文', '彩', '律', '匠', '実', 'ミンジュ', 'ディエゴ'];
+const MENTION_NAMES = ['全員', 'うらら', 'れつ', '結', '葉月', '文', '彩', '律', '匠', '実', 'ミンジュ', 'ディエゴ'];
 /** メンション（@名前）を強調しながらテキストをDOMに展開する（XSS安全に textNode で構築） */
 function appendRichText(el, text) {
   const re = new RegExp(`@(${MENTION_NAMES.join('|')})`, 'g');

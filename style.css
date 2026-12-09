@@ -170,6 +170,7 @@ h1, h2, h3, p { margin: 0; }
 /* ===== 組織図 ===== */
 .org { display: flex; flex-direction: column; align-items: center; }
 .org-level { display: flex; justify-content: center; }
+.org-level.leaders { gap: 14px; flex-wrap: wrap; }
 .org-connector { width: 2px; height: 18px; background: var(--border); }
 .org-node {
   display: flex; align-items: center; gap: 8px;
