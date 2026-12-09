@@ -60,6 +60,12 @@
     <p id="config-warning" class="banner banner-warn" hidden></p>
     <p id="data-error" class="banner banner-error" role="alert" hidden></p>
 
+    <nav class="tabs" aria-label="表示切替">
+      <button type="button" data-tab="office" class="active">オフィス</button>
+      <button type="button" data-tab="sns">社内SNS</button>
+    </nav>
+
+    <div id="view-office">
     <section class="panel" aria-labelledby="org-title">
       <div class="panel-head">
         <h2 id="org-title">組織図</h2>
@@ -101,22 +107,6 @@
     </section>
 
     <div class="layout">
-      <section class="panel" aria-labelledby="timeline-title">
-        <div class="panel-head">
-          <h2 id="timeline-title">イベント</h2>
-          <span class="muted small">新しい順</span>
-        </div>
-        <div id="tl-filters" class="tl-filters" role="group" aria-label="タイムラインの絞り込み">
-          <button type="button" data-filter="all" class="active">全て</button>
-          <button type="button" data-filter="meeting">会議</button>
-          <button type="button" data-filter="handoff">受け渡し</button>
-          <button type="button" data-filter="request">依頼・相談</button>
-          <button type="button" data-filter="work">成果物</button>
-        </div>
-        <ol id="timeline" class="timeline"></ol>
-        <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
-      </section>
-
       <section class="panel" aria-labelledby="staff-title">
         <div class="panel-head">
           <h2 id="staff-title">社員</h2>
@@ -132,6 +122,26 @@
         </div>
         <div id="credits-grid" class="credits-grid"></div>
         <p id="credits-costs" class="muted small"></p>
+      </section>
+    </div>
+    </div>
+
+    <div id="view-sns" hidden>
+      <section class="panel" aria-labelledby="timeline-title">
+        <div class="panel-head">
+          <h2 id="timeline-title">社内SNS</h2>
+          <span class="muted small">新しい順</span>
+        </div>
+        <div id="tl-filters" class="tl-filters" role="group" aria-label="タイムラインの絞り込み">
+          <button type="button" data-filter="all" class="active">全て</button>
+          <button type="button" data-filter="meeting">会議</button>
+          <button type="button" data-filter="handoff">受け渡し</button>
+          <button type="button" data-filter="request">依頼・相談</button>
+          <button type="button" data-filter="work">成果物</button>
+        </div>
+        <ol id="timeline" class="timeline sns"></ol>
+        <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
+        <p class="muted small sns-note">投稿は社員が作業の開始・受け渡し・完了・エスカレーション（@うらら宛）のたびに自動で投稿します。社長が投稿できる欄は、権限設定を追加してから開放予定です。</p>
       </section>
     </div>
   </main>

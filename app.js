@@ -616,6 +616,23 @@ function eventMatchesFilter(ev) {
   return tag !== null && (TAG_CATEGORIES[state.timelineFilter] || []).includes(tag);
 }
 
+const MENTION_NAMES = ['全員', 'うらら', 'れつ', '葉月', '文', '彩', '律', '匠', '実', 'ミンジュ', 'ディエゴ'];
+/** メンション（@名前）を強調しながらテキストをDOMに展開する（XSS安全に textNode で構築） */
+function appendRichText(el, text) {
+  const re = new RegExp(`@(${MENTION_NAMES.join('|')})`, 'g');
+  let last = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const s = document.createElement('span');
+    s.className = 'mention';
+    s.textContent = m[0];
+    el.appendChild(s);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+}
+
 function renderEventItem(ev, isNew) {
   const li = document.createElement('li');
   li.className = 'tl-item' + (isNew ? ' new' : '');
@@ -636,7 +653,9 @@ function renderEventItem(ev, isNew) {
   meta.appendChild(actor);
 
   const type = pick(ev, EVENT_FIELDS.type);
-  if (type !== undefined) {
+  const isMessage = type !== undefined && norm(type) === 'message';
+  if (isMessage) li.classList.add('msg');
+  if (type !== undefined && !isMessage) {
     const t = document.createElement('span');
     t.className = 'tl-type';
     const st = STATUS_ALIASES[norm(type)];
@@ -668,7 +687,8 @@ function renderEventItem(ev, isNew) {
   const m = pick(ev, EVENT_FIELDS.message);
   let msgText = m !== undefined ? (typeof m === 'object' ? JSON.stringify(m) : String(m)) : '';
   if (tag) msgText = msgText.replace(/^【[^】]{1,12}】\s*/, '');
-  msg.textContent = msgText;
+  if (isMessage) appendRichText(msg, msgText);
+  else msg.textContent = msgText;
 
   main.append(meta, msg);
   li.appendChild(main);
@@ -681,6 +701,26 @@ function renderTimeline(newKeys = new Set()) {
   ol.replaceChildren(...visible.map((ev) => renderEventItem(ev, newKeys.has(eventKey(ev)))));
   $('#timeline-empty').hidden = visible.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
+}
+
+function setupTabs() {
+  const tabs = document.querySelector('.tabs');
+  if (!tabs) return;
+  let current = 'office';
+  try { current = localStorage.getItem('office-tab') || 'office'; } catch (e) { /* noop */ }
+  const apply = () => {
+    $('#view-office').hidden = current !== 'office';
+    $('#view-sns').hidden = current !== 'sns';
+    for (const b of tabs.querySelectorAll('button')) b.classList.toggle('active', b.dataset.tab === current);
+    try { localStorage.setItem('office-tab', current); } catch (e) { /* noop */ }
+  };
+  tabs.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-tab]');
+    if (!btn) return;
+    current = btn.dataset.tab;
+    apply();
+  });
+  apply();
 }
 
 function setupTimelineFilter() {
@@ -934,6 +974,7 @@ async function main() {
   setupLogin();
   setupDetail();
   setupTimelineFilter();
+  setupTabs();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');

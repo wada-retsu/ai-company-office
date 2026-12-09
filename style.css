@@ -376,6 +376,22 @@ h1, h2, h3, p { margin: 0; }
   .org-leader[data-leader="urara"] { max-width: 100%; }
 }
 
+.tabs { display: flex; gap: 8px; margin: 4px 0 14px; }
+.tabs button {
+  font: inherit; font-size: 15px; font-weight: 700; padding: 8px 20px; border-radius: 99px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+}
+.tabs button.active { background: var(--text); color: var(--bg, #fff); border-color: var(--text); }
+.timeline.sns .tl-item.msg .tl-message {
+  background: var(--surface-2, rgba(127,127,127,.08));
+  border: 1px solid var(--border);
+  border-radius: 4px 14px 14px 14px;
+  padding: 8px 12px; margin-top: 4px; line-height: 1.6; white-space: pre-wrap;
+}
+.timeline.sns .tl-item.msg { align-items: flex-start; }
+.mention { color: var(--accent, #2563eb); font-weight: 700; }
+.sns-note { margin: 12px 0 0; line-height: 1.6; }
+
 .tl-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .tl-filters button {
   font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 99px;
