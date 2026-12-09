@@ -376,6 +376,28 @@ h1, h2, h3, p { margin: 0; }
   .org-leader[data-leader="urara"] { max-width: 100%; }
 }
 
+.card, .org-member { cursor: pointer; }
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+}
+.modal-overlay[hidden] { display: none; }
+.modal {
+  position: relative; width: 100%; max-width: 420px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: var(--shadow, 0 12px 40px rgba(0,0,0,.35));
+  padding: 20px; display: flex; flex-direction: column; gap: 12px;
+}
+.modal-close { position: absolute; top: 8px; right: 8px; }
+.modal-head { display: flex; align-items: center; gap: 12px; }
+.modal-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.modal-title h3 { font-size: 19px; margin: 0; }
+.detail-badges { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; }
+#detail-personality { margin: 0; font-size: 14px; line-height: 1.6; }
+
 @media (prefers-reduced-motion: reduce) {
   /* floaty・glowPulse を止める。working の静かなグロー（box-shadow）とアバターの光の輪は残る */
   .card.flash, .tl-item.new,

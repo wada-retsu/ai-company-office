@@ -25,6 +25,7 @@ const EMPLOYEE_FIELDS = {
   waiting: ['waiting_for', 'waiting_on', 'blocked_by', 'waiting'],
   avatar:  ['avatar_url', 'avatar', 'image_url'],
   engine:  ['engine'],
+  personality: ['personality'],
   updated: ['updated_at', 'last_active_at', 'modified_at'],
 };
 const EVENT_FIELDS = {
@@ -37,12 +38,12 @@ const EVENT_FIELDS = {
 
 /* 既定の社員名簿（DBに名前・役割・MBTI・画像が無い場合もこの値で表示する） */
 const ROSTER = [
-  { slug: 'hazuki', name: '葉月', role: 'リサーチャー',     mbti: 'INTP', engine: 'GPT',         avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/01-hazuki.png' },
-  { slug: 'fumi',   name: '文',   role: '脚本ライター',     mbti: 'ENFP', engine: 'GPT',         avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/02-fumi.png' },
-  { slug: 'aya',    name: '彩',   role: 'イラストレーター', mbti: 'ISFP', engine: 'GPT',         avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/03-aya.png' },
-  { slug: 'ritsu',  name: '律',   role: '動画編集者',       mbti: 'ISTP', engine: 'Claude Code', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/04-ritsu.png' },
-  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', engine: 'Claude Code', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
-  { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', engine: 'GPT',         avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/06-minori.png' },
+  { slug: 'hazuki', name: '葉月', role: 'リサーチャー',     mbti: 'INTP', engine: 'GPT',         personality: '知的で落ち着いている。事実と出典にこだわり、数字の裏付けがない話は保留にする', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/01-hazuki.png' },
+  { slug: 'fumi',   name: '文',   role: '脚本ライター',     mbti: 'ENFP', engine: 'GPT',         personality: '明るく元気。アイデアが次々浮かび、場を盛り上げる', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/02-fumi.png' },
+  { slug: 'aya',    name: '彩',   role: 'イラストレーター', mbti: 'ISFP', engine: 'GPT',         personality: '柔らかく穏やか。感性が豊かで、見た目の心地よさを大切にする', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/03-aya.png' },
+  { slug: 'ritsu',  name: '律',   role: '動画編集者',       mbti: 'ISTP', engine: 'Claude Code', personality: 'クールで職人気質。無駄な作業を嫌い、道具と工程を最適化する', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/04-ritsu.png' },
+  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', engine: 'Claude Code', personality: '真面目で几帳面。大きな構築を設計から堅実に進める', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
+  { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', engine: 'GPT',         personality: '親しみやすく面倒見がいい。全体の予定と抜け漏れに目が届く', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/06-minori.png' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
@@ -236,6 +237,7 @@ function buildEmployees() {
     const dbMbti = pick(row, EMPLOYEE_FIELDS.mbti);
     const dbAvatar = pick(row, EMPLOYEE_FIELDS.avatar);
     const dbEngine = pick(row, EMPLOYEE_FIELDS.engine);
+    const dbPersonality = pick(row, EMPLOYEE_FIELDS.personality);
 
     if (person && !used.has(person.index)) {
       used.add(person.index);
@@ -246,13 +248,14 @@ function buildEmployees() {
         mbti: dbMbti || base.mbti,
         avatar: dbAvatar || base.avatar,
         engine: dbEngine || base.engine || '',
+        personality: dbPersonality || base.personality || '',
       });
     } else {
       // 名簿外の社員（今後増えた場合など）も表示する
       extras.push({
         slug: String(pick(row, EMPLOYEE_FIELDS.key) ?? rowId(row)),
         name: dbName || String(pick(row, EMPLOYEE_FIELDS.key) ?? '名称未設定'),
-        role: dbRole || '', mbti: dbMbti || '', avatar: dbAvatar || '', engine: dbEngine || '',
+        role: dbRole || '', mbti: dbMbti || '', avatar: dbAvatar || '', engine: dbEngine || '', personality: dbPersonality || '',
         index: ROSTER.length + extras.length,
         ...merged,
       });
@@ -326,6 +329,7 @@ function renderEmployees(changedSlug) {
     const node = document.createElement('div');
     node.className = 'org-member';
     node.dataset.status = e.status;
+    node.dataset.slug = e.slug;
     node.title = `${e.name}（${e.role}）: ${STATUS_LABELS[e.status]}`;
     const av = makeAvatar(e.avatar, e.name);
     const dot = document.createElement('span');
@@ -409,6 +413,54 @@ function renderEmployees(changedSlug) {
   const counts = employees.reduce((acc, e) => ((acc[e.status] = (acc[e.status] || 0) + 1), acc), {});
   $('#staff-summary').textContent = Object.keys(STATUS_LABELS)
     .filter((k) => counts[k]).map((k) => `${STATUS_LABELS[k]} ${counts[k]}`).join(' / ');
+}
+
+/* ---------- 社員詳細（タップで開く） ---------- */
+function openDetail(slug) {
+  const e = buildEmployees().find((x) => x.slug === slug);
+  if (!e) return;
+  const overlay = $('#detail-overlay');
+  const modal = overlay.querySelector('.modal');
+  modal.dataset.status = e.status;
+  const av = modal.querySelector('.detail-avatar');
+  setAvatar(av, e.avatar, e.name);
+  setEngineBadge(av, e.engine);
+  $('#detail-name').textContent = e.name;
+  $('#detail-role').textContent = e.role;
+  const mbtiEl = $('#detail-mbti');
+  mbtiEl.textContent = e.mbti || '';
+  mbtiEl.hidden = !e.mbti;
+  $('#detail-engine').textContent = ENGINE_NAMES[engineKind(e.engine)] || '';
+  const pill = $('#detail-status');
+  pill.textContent = STATUS_LABELS[e.status] || e.status;
+  const pers = $('#detail-personality');
+  pers.textContent = e.personality || '';
+  pers.hidden = !e.personality;
+  $('#detail-doing').textContent = String(e.doing || '').trim() || '—';
+  const waitingText = displayName(String(e.waiting ?? '').trim());
+  $('#detail-waiting').textContent = waitingText || '—';
+  $('#detail-updated').textContent = e.updated ? `更新: ${formatTime(e.updated)}` : '';
+  overlay.hidden = false;
+}
+function closeDetail() {
+  $('#detail-overlay').hidden = true;
+}
+function setupDetail() {
+  $('#staff-grid').addEventListener('click', (ev) => {
+    const card = ev.target.closest('.card');
+    if (card && card.dataset.slug) openDetail(card.dataset.slug);
+  });
+  $('#org-members').addEventListener('click', (ev) => {
+    const node = ev.target.closest('.org-member');
+    if (node && node.dataset.slug) openDetail(node.dataset.slug);
+  });
+  $('#detail-close').addEventListener('click', closeDetail);
+  $('#detail-overlay').addEventListener('click', (ev) => {
+    if (ev.target === ev.currentTarget) closeDetail();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') closeDetail();
+  });
 }
 
 function eventKey(ev) {
@@ -712,6 +764,7 @@ async function main() {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   });
   setupLogin();
+  setupDetail();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');

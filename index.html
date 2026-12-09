@@ -120,6 +120,31 @@
     </div>
   </main>
 
+  <div id="detail-overlay" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-name">
+      <button id="detail-close" class="btn btn-ghost modal-close" type="button" aria-label="閉じる">✕</button>
+      <div class="modal-head">
+        <div class="avatar detail-avatar">
+          <img alt="" width="64" height="64">
+          <span class="avatar-fallback" aria-hidden="true"></span>
+          <span class="avatar-status" aria-hidden="true"></span>
+        </div>
+        <div class="modal-title">
+          <h3 id="detail-name"></h3>
+          <p id="detail-role" class="muted"></p>
+          <p class="detail-badges"><span id="detail-mbti" class="mbti"></span><span id="detail-engine" class="muted small"></span></p>
+        </div>
+        <span id="detail-status" class="status-pill"></span>
+      </div>
+      <p id="detail-personality"></p>
+      <dl class="card-body">
+        <div class="kv"><dt>いま</dt><dd id="detail-doing"></dd></div>
+        <div class="kv"><dt>誰待ち</dt><dd id="detail-waiting"></dd></div>
+      </dl>
+      <p id="detail-updated" class="muted small"></p>
+    </div>
+  </div>
+
   <template id="staff-card-tpl">
     <article class="card" data-status="idle">
       <div class="card-head">
