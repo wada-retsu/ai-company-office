@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+  <title>AIカンパニー オフィス</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('office-theme');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">🏢</span>
+      <h1>AIカンパニー <span class="brand-sub">オフィス</span></h1>
+    </div>
+    <div class="topbar-actions">
+      <span id="rt-status" class="rt-status" data-state="off" title="リアルタイム接続状態">
+        <span class="rt-dot" aria-hidden="true"></span><span class="rt-label">未接続</span>
+      </span>
+      <button id="theme-toggle" class="btn btn-ghost" type="button" aria-label="テーマ切替">
+        <span id="theme-icon" aria-hidden="true">🖥️</span><span id="theme-label" class="hide-sm">自動</span>
+      </button>
+      <button id="logout-btn" class="btn btn-ghost" type="button" hidden>ログアウト</button>
+    </div>
+  </header>
+
+  <!-- ログイン画面 -->
+  <main id="login-view" class="login-view" hidden>
+    <form id="login-form" class="login-card" autocomplete="on">
+      <h2>ログイン</h2>
+      <p class="muted">家計簿アプリと同じアカウントでログインしてください。</p>
+      <label class="field">
+        <span>メールアドレス</span>
+        <input id="login-email" type="email" name="email" autocomplete="username" required>
+      </label>
+      <label class="field">
+        <span>パスワード</span>
+        <input id="login-password" type="password" name="password" autocomplete="current-password" required>
+      </label>
+      <button id="login-submit" class="btn btn-primary" type="submit">ログイン</button>
+      <p id="login-error" class="error" role="alert" hidden></p>
+    </form>
+  </main>
+
+  <!-- オフィス画面 -->
+  <main id="office-view" class="office-view" hidden>
+    <p id="config-warning" class="banner banner-warn" hidden></p>
+    <p id="data-error" class="banner banner-error" role="alert" hidden></p>
+
+    <section class="panel" aria-labelledby="org-title">
+      <div class="panel-head">
+        <h2 id="org-title">組織図</h2>
+        <ul class="legend" aria-label="状態の凡例">
+          <li><span class="dot" data-status="idle"></span>待機</li>
+          <li><span class="dot" data-status="working"></span>作業中</li>
+          <li><span class="dot" data-status="waiting"></span>待ち</li>
+          <li><span class="dot" data-status="blocked"></span>ブロック</li>
+        </ul>
+      </div>
+      <div class="org">
+        <div class="org-level">
+          <div class="org-node org-leader">
+            <span class="org-badge">社長</span>
+            <span class="org-name">れつ</span>
+          </div>
+        </div>
+        <div class="org-connector" aria-hidden="true"></div>
+        <div class="org-level">
+          <div class="org-node org-leader">
+            <span class="org-badge">統括</span>
+            <span class="org-name">うらら</span>
+          </div>
+        </div>
+        <div class="org-connector" aria-hidden="true"></div>
+        <div id="org-members" class="org-level org-members"></div>
+      </div>
+    </section>
+
+    <div class="layout">
+      <section class="panel" aria-labelledby="staff-title">
+        <div class="panel-head">
+          <h2 id="staff-title">社員</h2>
+          <span id="staff-summary" class="muted small"></span>
+        </div>
+        <div id="staff-grid" class="staff-grid"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="timeline-title">
+        <div class="panel-head">
+          <h2 id="timeline-title">イベント</h2>
+          <span class="muted small">新しい順</span>
+        </div>
+        <ol id="timeline" class="timeline"></ol>
+        <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
+      </section>
+    </div>
+  </main>
+
+  <template id="staff-card-tpl">
+    <article class="card" data-status="idle">
+      <div class="card-head">
+        <div class="avatar">
+          <img alt="" loading="lazy" width="64" height="64">
+          <span class="avatar-fallback" aria-hidden="true"></span>
+          <span class="avatar-status" aria-hidden="true"></span>
+        </div>
+        <div class="card-title">
+          <h3 class="card-name"></h3>
+          <p class="card-role"></p>
+          <span class="mbti"></span>
+        </div>
+        <span class="status-pill"></span>
+      </div>
+      <dl class="card-body">
+        <div class="kv"><dt>いま</dt><dd class="card-doing"></dd></div>
+        <div class="kv kv-waiting"><dt>誰待ち</dt><dd class="card-waiting"></dd></div>
+      </dl>
+      <p class="card-updated muted small"></p>
+    </article>
+  </template>
+</body>
+</html>

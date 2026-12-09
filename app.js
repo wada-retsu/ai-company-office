@@ -1,0 +1,619 @@
+/* =====================================================================
+ * AIカンパニー オフィス画面
+ * ---------------------------------------------------------------------
+ * ▼ 設定値（デプロイ前に差し替える箇所はここだけ）
+ * ===================================================================== */
+const SUPABASE_URL = 'https://dylfcivhonwjtfpdeosb.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_X5vgbL_gbAT8Vg1RBMdk6Q_SWp8CXLw'; // ← 統括が実キー（sb_publishable_...）に差し替え
+
+const EMPLOYEES_TABLE = 'company_employees';
+const EVENTS_TABLE = 'company_events';
+const EVENTS_LIMIT = 100; // タイムラインに保持する最大件数
+
+/*
+ * テーブルの列名マッピング。
+ * 列名が確定していないため、候補を左から順に探して最初に見つかった列を使う。
+ * 実際の列名が違う場合はここに追記するだけでよい。
+ */
+const EMPLOYEE_FIELDS = {
+  key:     ['slug', 'code', 'key', 'employee_key', 'id'],      // 社員を特定する列
+  name:    ['name', 'display_name', 'name_ja'],
+  role:    ['role', 'title', 'position'],
+  mbti:    ['mbti'],
+  status:  ['status', 'state'],
+  doing:   ['current_task', 'doing', 'activity', 'task', 'now_doing', 'current_activity', 'note'],
+  waiting: ['waiting_for', 'waiting_on', 'blocked_by', 'waiting'],
+  avatar:  ['avatar_url', 'avatar', 'image_url'],
+  updated: ['updated_at', 'last_active_at', 'modified_at'],
+};
+const EVENT_FIELDS = {
+  time:    ['created_at', 'occurred_at', 'timestamp', 'ts'],
+  actor:   ['employee_slug', 'employee_key', 'employee_name', 'actor', 'employee_id', 'from', 'who'],
+  type:    ['event_type', 'type', 'kind', 'category'],
+  message: ['text', 'message', 'summary', 'content', 'detail', 'description', 'title', 'body'],
+  target:  ['target', 'to', 'waiting_for'],
+};
+
+/* 既定の社員名簿（DBに名前・役割・MBTI・画像が無い場合もこの値で表示する） */
+const ROSTER = [
+  { slug: 'hazuki', name: '葉月', role: 'リサーチャー',     mbti: 'INTP', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/01-hazuki.png' },
+  { slug: 'fumi',   name: '文',   role: '脚本ライター',     mbti: 'ENFP', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/02-fumi.png' },
+  { slug: 'aya',    name: '彩',   role: 'イラストレーター', mbti: 'ISFP', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/03-aya.png' },
+  { slug: 'ritsu',  name: '律',   role: '動画編集者',       mbti: 'ISTP', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/04-ritsu.png' },
+  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
+  { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/06-minori.png' },
+];
+/* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
+const LEADERS = [
+  { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
+  { slug: 'urara', name: 'うらら', role: '統括', aliases: ['manager', 'lead', '統括'] },
+];
+
+const STATUS_LABELS = { idle: '待機', working: '作業中', waiting: '待ち', blocked: 'ブロック' };
+const STATUS_ALIASES = {
+  idle: 'idle', '待機': 'idle', free: 'idle', offline: 'idle', done: 'idle',
+  working: 'working', '作業中': 'working', busy: 'working', active: 'working', in_progress: 'working',
+  waiting: 'waiting', '待ち': 'waiting', pending: 'waiting', review: 'waiting',
+  blocked: 'blocked', 'ブロック': 'blocked', error: 'blocked', stuck: 'blocked',
+};
+
+/* ===================================================================== */
+
+const $ = (sel) => document.querySelector(sel);
+
+const state = {
+  employeeRows: new Map(), // rowId -> row
+  events: [],              // 新しい順
+  eventIds: new Set(),
+  channel: null,
+  userId: null,
+  firstLoadDone: false,
+};
+
+/* ---------- ユーティリティ ---------- */
+function pick(row, candidates) {
+  if (!row) return undefined;
+  for (const c of candidates) {
+    if (Object.prototype.hasOwnProperty.call(row, c) && row[c] !== null && row[c] !== '') return row[c];
+  }
+  return undefined;
+}
+function norm(v) {
+  return String(v ?? '').trim().toLowerCase();
+}
+function normalizeStatus(v) {
+  const s = norm(v);
+  return STATUS_ALIASES[s] || (s ? s : 'idle');
+}
+function knownStatus(s) {
+  return Object.prototype.hasOwnProperty.call(STATUS_LABELS, s) ? s : 'idle';
+}
+function rowId(row) {
+  if (row && row.id !== undefined && row.id !== null) return String(row.id);
+  const k = pick(row, EMPLOYEE_FIELDS.key) ?? pick(row, EMPLOYEE_FIELDS.name);
+  return k !== undefined ? String(k) : null;
+}
+
+/** 任意の値（slug / 名前 / 番号 / id）から名簿の人を探す */
+function findPerson(value) {
+  const v = norm(value);
+  if (!v) return null;
+  for (let i = 0; i < ROSTER.length; i++) {
+    const p = ROSTER[i];
+    if (v === p.slug || v === norm(p.name) || v === String(i + 1) || v === String(i + 1).padStart(2, '0') ||
+        v === `${String(i + 1).padStart(2, '0')}-${p.slug}`) return { ...p, index: i };
+  }
+  for (const p of LEADERS) {
+    if (v === p.slug || v === norm(p.name) || p.aliases.includes(v)) return { ...p, index: -1 };
+  }
+  // DB行の id と一致する社員（例: events.employee_id が uuid の場合）
+  for (const row of state.employeeRows.values()) {
+    if (row.id !== undefined && norm(row.id) === v) {
+      const person = rosterForRow(row);
+      if (person) return person;
+    }
+  }
+  return null;
+}
+
+/** DB行がどの名簿の社員か */
+function rosterForRow(row) {
+  for (const cand of [...EMPLOYEE_FIELDS.key, ...EMPLOYEE_FIELDS.name]) {
+    if (cand === 'id') continue;
+    const val = row[cand];
+    if (val === undefined || val === null) continue;
+    const v = norm(val);
+    const i = ROSTER.findIndex((p, idx) =>
+      v === p.slug || v === norm(p.name) || v === String(idx + 1) || v === String(idx + 1).padStart(2, '0') ||
+      v === `${String(idx + 1).padStart(2, '0')}-${p.slug}`);
+    if (i >= 0) return { ...ROSTER[i], index: i };
+  }
+  // id が数値 1〜6 の場合は並び順として扱う
+  if (row.id !== undefined && /^[1-6]$/.test(String(row.id))) {
+    const i = Number(row.id) - 1;
+    return { ...ROSTER[i], index: i };
+  }
+  return null;
+}
+
+function isLeaderRow(row) {
+  return [...EMPLOYEE_FIELDS.key, ...EMPLOYEE_FIELDS.name, ...EMPLOYEE_FIELDS.role].some((c) => {
+    const v = norm(row[c]);
+    return v && LEADERS.some((p) => v === p.slug || v === norm(p.name) || p.aliases.includes(v));
+  });
+}
+
+function displayName(value) {
+  if (value === undefined || value === null || value === '') return '';
+  const p = findPerson(value);
+  return p ? p.name : String(value);
+}
+
+function formatTime(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return String(v);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const time = d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  if (sameDay) return time;
+  const date = d.toLocaleDateString('ja-JP', {
+    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    month: 'numeric', day: 'numeric',
+  });
+  return `${date} ${time}`;
+}
+
+function setAvatar(el, src, name) {
+  const img = el.querySelector('img');
+  const fb = el.querySelector('.avatar-fallback');
+  fb.textContent = (name || '?').slice(0, 1);
+  img.alt = name ? `${name}の顔画像` : '';
+  if (!src) { el.classList.add('no-img'); img.removeAttribute('src'); return; }
+  if (img.getAttribute('src') === src) return; // 同じ画像なら読み込み結果（no-img）を維持
+  el.classList.remove('no-img');
+  img.onerror = () => el.classList.add('no-img');
+  img.onload = () => el.classList.remove('no-img');
+  img.src = src;
+}
+
+function makeAvatar(src, name) {
+  const wrap = document.createElement('div');
+  wrap.className = 'avatar';
+  wrap.innerHTML = '<img alt="" loading="lazy" width="64" height="64"><span class="avatar-fallback" aria-hidden="true"></span>';
+  setAvatar(wrap, src, name);
+  return wrap;
+}
+
+/* ---------- 社員データの組み立て ---------- */
+function buildEmployees() {
+  const used = new Set();
+  const list = ROSTER.map((p, i) => ({ ...p, index: i, status: 'idle', doing: '', waiting: '', updated: null, hasRow: false }));
+  const extras = [];
+
+  for (const row of state.employeeRows.values()) {
+    const person = rosterForRow(row);
+    // 社長・統括の行は組織図の固定表示に任せ、社員カードには出さない
+    if (!person && isLeaderRow(row)) continue;
+    const merged = {
+      status: knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))),
+      rawStatus: pick(row, EMPLOYEE_FIELDS.status),
+      doing: pick(row, EMPLOYEE_FIELDS.doing) ?? '',
+      waiting: pick(row, EMPLOYEE_FIELDS.waiting) ?? '',
+      updated: pick(row, EMPLOYEE_FIELDS.updated) ?? null,
+      hasRow: true,
+    };
+    const dbName = pick(row, EMPLOYEE_FIELDS.name);
+    const dbRole = pick(row, EMPLOYEE_FIELDS.role);
+    const dbMbti = pick(row, EMPLOYEE_FIELDS.mbti);
+    const dbAvatar = pick(row, EMPLOYEE_FIELDS.avatar);
+
+    if (person && !used.has(person.index)) {
+      used.add(person.index);
+      const base = list[person.index];
+      Object.assign(base, merged, {
+        name: dbName || base.name,
+        role: dbRole || base.role,
+        mbti: dbMbti || base.mbti,
+        avatar: dbAvatar || base.avatar,
+      });
+    } else {
+      // 名簿外の社員（今後増えた場合など）も表示する
+      extras.push({
+        slug: String(pick(row, EMPLOYEE_FIELDS.key) ?? rowId(row)),
+        name: dbName || String(pick(row, EMPLOYEE_FIELDS.key) ?? '名称未設定'),
+        role: dbRole || '', mbti: dbMbti || '', avatar: dbAvatar || '',
+        index: ROSTER.length + extras.length,
+        ...merged,
+      });
+    }
+  }
+  return [...list, ...extras];
+}
+
+/* ---------- 描画 ---------- */
+function renderEmployees(changedSlug) {
+  const employees = buildEmployees();
+
+  // 組織図
+  const org = $('#org-members');
+  org.replaceChildren(...employees.map((e) => {
+    const node = document.createElement('div');
+    node.className = 'org-member';
+    node.dataset.status = e.status;
+    node.title = `${e.name}（${e.role}）: ${STATUS_LABELS[e.status]}`;
+    const av = makeAvatar(e.avatar, e.name);
+    const dot = document.createElement('span');
+    dot.className = 'avatar-status';
+    av.appendChild(dot);
+    const name = document.createElement('span');
+    name.className = 'org-member-name';
+    name.textContent = e.name;
+    const role = document.createElement('span');
+    role.className = 'org-member-role';
+    role.textContent = e.role;
+    node.append(av, name, role);
+    return node;
+  }));
+  if (employees.length !== 6) org.style.gridTemplateColumns = `repeat(${Math.min(employees.length, 6)}, minmax(0, 1fr))`;
+  else org.style.removeProperty('grid-template-columns');
+
+  // 社員カード
+  const grid = $('#staff-grid');
+  const tpl = $('#staff-card-tpl');
+  const existing = new Map([...grid.children].map((c) => [c.dataset.slug, c]));
+  const cards = employees.map((e) => {
+    let card = existing.get(e.slug);
+    if (!card) {
+      card = tpl.content.firstElementChild.cloneNode(true);
+      card.dataset.slug = e.slug;
+    }
+    const prevStatus = card.dataset.status;
+    card.dataset.status = e.status;
+    setAvatar(card.querySelector('.avatar'), e.avatar, e.name);
+    card.querySelector('.card-name').textContent = e.name;
+    card.querySelector('.card-role').textContent = e.role;
+    const mbti = card.querySelector('.mbti');
+    mbti.textContent = e.mbti || '';
+    mbti.hidden = !e.mbti;
+    const pill = card.querySelector('.status-pill');
+    pill.textContent = STATUS_LABELS[e.status];
+    if (e.rawStatus && normalizeStatus(e.rawStatus) !== e.status) pill.title = `元の値: ${e.rawStatus}`;
+
+    const doing = card.querySelector('.card-doing');
+    doing.textContent = e.doing || (e.hasRow ? '—' : 'データ未登録');
+    doing.classList.toggle('is-empty', !e.doing);
+
+    const waitingText = displayName(e.waiting);
+    const waiting = card.querySelector('.card-waiting');
+    waiting.textContent = waitingText || '—';
+    waiting.classList.toggle('is-empty', !waitingText);
+
+    card.querySelector('.card-updated').textContent = e.updated ? `更新: ${formatTime(e.updated)}` : '';
+
+    if (state.firstLoadDone && (e.slug === changedSlug || (prevStatus && prevStatus !== e.status))) {
+      card.classList.remove('flash');
+      void card.offsetWidth; // アニメーション再始動
+      card.classList.add('flash');
+    }
+    return card;
+  });
+  grid.replaceChildren(...cards);
+
+  const counts = employees.reduce((acc, e) => ((acc[e.status] = (acc[e.status] || 0) + 1), acc), {});
+  $('#staff-summary').textContent = Object.keys(STATUS_LABELS)
+    .filter((k) => counts[k]).map((k) => `${STATUS_LABELS[k]} ${counts[k]}`).join(' / ');
+}
+
+function eventKey(ev) {
+  if (ev.id !== undefined && ev.id !== null) return String(ev.id);
+  return JSON.stringify(ev);
+}
+function eventTime(ev) {
+  const t = new Date(pick(ev, EVENT_FIELDS.time) ?? 0).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function renderEventItem(ev, isNew) {
+  const li = document.createElement('li');
+  li.className = 'tl-item' + (isNew ? ' new' : '');
+  li.dataset.key = eventKey(ev);
+
+  const actorRaw = pick(ev, EVENT_FIELDS.actor);
+  const person = findPerson(actorRaw);
+  const actorName = person ? person.name : (actorRaw !== undefined ? String(actorRaw) : 'システム');
+  li.appendChild(makeAvatar(person && person.avatar, actorName));
+
+  const main = document.createElement('div');
+  main.className = 'tl-main';
+  const meta = document.createElement('div');
+  meta.className = 'tl-meta';
+  const actor = document.createElement('span');
+  actor.className = 'tl-actor';
+  actor.textContent = actorName;
+  meta.appendChild(actor);
+
+  const type = pick(ev, EVENT_FIELDS.type);
+  if (type !== undefined) {
+    const t = document.createElement('span');
+    t.className = 'tl-type';
+    const st = STATUS_ALIASES[norm(type)];
+    if (st) { t.dataset.status = st; t.textContent = STATUS_LABELS[st]; }
+    else t.textContent = String(type);
+    meta.appendChild(t);
+  }
+  const target = pick(ev, EVENT_FIELDS.target);
+  if (target !== undefined && target !== actorRaw) {
+    const tg = document.createElement('span');
+    tg.textContent = `→ ${displayName(target)}`;
+    meta.appendChild(tg);
+  }
+  const time = document.createElement('time');
+  const rawTime = pick(ev, EVENT_FIELDS.time);
+  if (rawTime) time.dateTime = String(rawTime);
+  time.textContent = formatTime(rawTime);
+  meta.appendChild(time);
+
+  const msg = document.createElement('p');
+  msg.className = 'tl-message';
+  const m = pick(ev, EVENT_FIELDS.message);
+  msg.textContent = m !== undefined ? (typeof m === 'object' ? JSON.stringify(m) : String(m)) : '';
+
+  main.append(meta, msg);
+  li.appendChild(main);
+  return li;
+}
+
+function renderTimeline(newKeys = new Set()) {
+  const ol = $('#timeline');
+  ol.replaceChildren(...state.events.map((ev) => renderEventItem(ev, newKeys.has(eventKey(ev)))));
+  $('#timeline-empty').hidden = state.events.length > 0;
+}
+
+/* ---------- データ取得 ---------- */
+let sb = null;
+
+function showDataError(msg) {
+  const el = $('#data-error');
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+
+async function loadAll() {
+  const [emp, evs] = await Promise.all([
+    sb.from(EMPLOYEES_TABLE).select('*'),
+    sb.from(EVENTS_TABLE).select('*').order(EVENT_FIELDS.time[0], { ascending: false }).limit(EVENTS_LIMIT),
+  ]);
+
+  const errors = [];
+  if (emp.error) errors.push(`${EMPLOYEES_TABLE}: ${emp.error.message}`);
+  else {
+    state.employeeRows = new Map();
+    for (const row of emp.data) {
+      const id = rowId(row);
+      if (id) state.employeeRows.set(id, row);
+    }
+  }
+
+  let events = evs.data;
+  if (evs.error) {
+    // created_at 列が無い場合は並び替え無しで取り直し、クライアント側で並べる
+    const retry = await sb.from(EVENTS_TABLE).select('*').limit(EVENTS_LIMIT * 5);
+    if (retry.error) { errors.push(`${EVENTS_TABLE}: ${evs.error.message}`); events = null; }
+    else events = retry.data;
+  }
+  if (events) {
+    state.events = [...events].sort((a, b) => eventTime(b) - eventTime(a)).slice(0, EVENTS_LIMIT);
+    state.eventIds = new Set(state.events.map(eventKey));
+  }
+
+  showDataError(errors.length ? `データ取得エラー（RLSポリシー・テーブル名を確認してください）: ${errors.join(' / ')}` : '');
+  renderEmployees();
+  renderTimeline();
+  state.firstLoadDone = true;
+}
+
+function setRtStatus(s) {
+  const el = $('#rt-status');
+  const labels = { off: '未接続', connecting: '接続中…', live: 'リアルタイム', error: '再接続待ち' };
+  el.dataset.state = s;
+  el.querySelector('.rt-label').textContent = labels[s] || s;
+}
+
+function handleEmployeeChange(payload) {
+  if (payload.eventType === 'DELETE') {
+    const id = rowId(payload.old);
+    if (id) state.employeeRows.delete(id);
+    renderEmployees();
+    return;
+  }
+  const row = payload.new;
+  const id = rowId(row);
+  if (!id) return;
+  // UPDATE で一部列しか来ないケースに備えて既存行とマージ
+  state.employeeRows.set(id, { ...(state.employeeRows.get(id) || {}), ...row });
+  const person = rosterForRow(row);
+  renderEmployees(person ? person.slug : String(pick(row, EMPLOYEE_FIELDS.key) ?? id));
+}
+
+function handleEventChange(payload) {
+  if (payload.eventType === 'DELETE') {
+    const key = payload.old && payload.old.id !== undefined ? String(payload.old.id) : null;
+    if (!key) return;
+    state.events = state.events.filter((e) => eventKey(e) !== key);
+    state.eventIds.delete(key);
+    renderTimeline();
+    return;
+  }
+  const ev = payload.new;
+  const key = eventKey(ev);
+  if (payload.eventType === 'UPDATE') {
+    state.events = state.events.map((e) => (eventKey(e) === key ? { ...e, ...ev } : e));
+    renderTimeline();
+    return;
+  }
+  if (state.eventIds.has(key)) return;
+  state.eventIds.add(key);
+  state.events.push(ev);
+  state.events.sort((a, b) => eventTime(b) - eventTime(a));
+  if (state.events.length > EVENTS_LIMIT) {
+    for (const removed of state.events.splice(EVENTS_LIMIT)) state.eventIds.delete(eventKey(removed));
+  }
+  renderTimeline(new Set([key]));
+}
+
+function subscribe() {
+  unsubscribe();
+  setRtStatus('connecting');
+  let hasConnected = false;
+  state.channel = sb
+    .channel('office-realtime')
+    .on('postgres_changes', { event: '*', schema: 'public', table: EMPLOYEES_TABLE }, handleEmployeeChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: EVENTS_TABLE }, handleEventChange)
+    .subscribe((status, err) => {
+      if (status === 'SUBSCRIBED') {
+        setRtStatus('live');
+        // 再接続時は切断中の取りこぼしを埋めるため1回だけ再取得（定期ポーリングではない）
+        if (hasConnected) loadAll().catch((e) => showDataError(e.message));
+        hasConnected = true;
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        setRtStatus('error');
+        if (err) console.warn('[realtime]', status, err);
+      } else if (status === 'CLOSED') {
+        setRtStatus('off');
+      }
+    });
+}
+
+function unsubscribe() {
+  if (state.channel) {
+    sb.removeChannel(state.channel);
+    state.channel = null;
+  }
+  setRtStatus('off');
+}
+
+/* ---------- 画面切替・認証 ---------- */
+async function enterOffice(session) {
+  if (state.userId === session.user.id) return; // 二重起動防止（トークン更新など）
+  state.userId = session.user.id;
+  $('#login-view').hidden = true;
+  $('#office-view').hidden = false;
+  $('#logout-btn').hidden = false;
+  renderEmployees(); // 名簿だけ先に表示
+  renderTimeline();
+  try {
+    await loadAll();
+  } catch (e) {
+    showDataError(`データ取得に失敗しました: ${e.message}`);
+  }
+  subscribe();
+}
+
+function leaveOffice() {
+  unsubscribe();
+  state.userId = null;
+  state.employeeRows = new Map();
+  state.events = [];
+  state.eventIds = new Set();
+  state.firstLoadDone = false;
+  $('#office-view').hidden = true;
+  $('#logout-btn').hidden = true;
+  $('#login-view').hidden = false;
+}
+
+function setupLogin() {
+  const form = $('#login-form');
+  const errEl = $('#login-error');
+  const submit = $('#login-submit');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errEl.hidden = true;
+    submit.disabled = true;
+    submit.textContent = 'ログイン中…';
+    const { error } = await sb.auth.signInWithPassword({
+      email: $('#login-email').value.trim(),
+      password: $('#login-password').value,
+    });
+    submit.disabled = false;
+    submit.textContent = 'ログイン';
+    if (error) {
+      errEl.textContent = error.message === 'Invalid login credentials'
+        ? 'メールアドレスまたはパスワードが違います。'
+        : `ログインに失敗しました: ${error.message}`;
+      errEl.hidden = false;
+    } else {
+      $('#login-password').value = '';
+    }
+  });
+  $('#logout-btn').addEventListener('click', async () => {
+    await sb.auth.signOut();
+  });
+}
+
+/* ---------- テーマ（自動 → ライト → ダーク） ---------- */
+function setupTheme() {
+  const order = ['auto', 'light', 'dark'];
+  const icons = { auto: '🖥️', light: '☀️', dark: '🌙' };
+  const labels = { auto: '自動', light: 'ライト', dark: 'ダーク' };
+  let current = 'auto';
+  try { current = localStorage.getItem('office-theme') || 'auto'; } catch (e) { /* noop */ }
+  if (!order.includes(current)) current = 'auto';
+
+  const apply = () => {
+    if (current === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', current);
+    $('#theme-icon').textContent = icons[current];
+    $('#theme-label').textContent = labels[current];
+    $('#theme-toggle').setAttribute('aria-label', `テーマ切替（現在: ${labels[current]}）`);
+    try {
+      if (current === 'auto') localStorage.removeItem('office-theme');
+      else localStorage.setItem('office-theme', current);
+    } catch (e) { /* noop */ }
+  };
+  $('#theme-toggle').addEventListener('click', () => {
+    current = order[(order.indexOf(current) + 1) % order.length];
+    apply();
+  });
+  apply();
+}
+
+/* ---------- 起動 ---------- */
+async function main() {
+  setupTheme();
+
+  if (!window.supabase || !window.supabase.createClient) {
+    $('#login-view').hidden = false;
+    const err = $('#login-error');
+    err.textContent = 'supabase-js の読み込みに失敗しました。ネットワークを確認してください。';
+    err.hidden = false;
+    return;
+  }
+
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  });
+  setupLogin();
+
+  if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
+    const w = $('#config-warning');
+    w.textContent = 'app.js の SUPABASE_PUBLISHABLE_KEY がプレースホルダのままです。実キーに差し替えてください。';
+    w.hidden = false;
+    const err = $('#login-error');
+    err.textContent = '設定未完了: Publishable キーが未設定です（app.js 冒頭）。';
+    err.hidden = false;
+  }
+
+  sb.auth.onAuthStateChange((event, session) => {
+    // コールバック内で await すると supabase-js がデッドロックする場合があるため遅延実行
+    setTimeout(() => {
+      if (session) enterOffice(session);
+      else leaveOffice();
+    }, 0);
+  });
+
+  const { data } = await sb.auth.getSession();
+  if (!data.session) leaveOffice();
+}
+
+main();
