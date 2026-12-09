@@ -204,6 +204,12 @@ h1, h2, h3, p { margin: 0; }
 .org-member .avatar { width: 44px; height: 44px; }
 .org-member-name { font-weight: 700; font-size: 14px; }
 .org-member-role { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.org-member-doing {
+  width: 100%; margin-top: 2px; padding: 0 2px;
+  font-size: 11px; line-height: 1.35; color: var(--text); word-break: break-word;
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
 @media (max-width: 720px) {
   .org-members { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .org-members::before { display: none; }
@@ -266,6 +272,20 @@ h1, h2, h3, p { margin: 0; }
 .kv dd.is-empty { color: var(--muted); }
 .card[data-status="waiting"] .kv-waiting dd,
 .card[data-status="blocked"] .kv-waiting dd { font-weight: 700; }
+.card[data-status="working"] .card-doing {
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+
+/* ===== 作業中のふわふわアニメーション（working のみ。idle/waiting/blocked は色だけ） ===== */
+@keyframes floaty {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-3px); }
+}
+.org-member[data-status="working"],
+.card[data-status="working"] { animation: floaty 3s ease-in-out infinite; }
+/* 作業中カードが更新フラッシュする時も揺れを止めない */
+.card[data-status="working"].flash { animation: flash 1.2s ease-out, floaty 3s ease-in-out infinite; }
 
 /* ===== タイムライン ===== */
 .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 70vh; overflow-y: auto; }
@@ -300,5 +320,7 @@ h1, h2, h3, p { margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card.flash, .tl-item.new { animation: none; }
+  .card.flash, .tl-item.new,
+  .org-member[data-status="working"], .card[data-status="working"],
+  .card[data-status="working"].flash { animation: none; }
 }

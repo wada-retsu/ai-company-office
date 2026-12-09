@@ -282,6 +282,15 @@ function renderEmployees(changedSlug) {
     role.textContent = e.role;
     setEngineBadge(av, e.engine);
     node.append(av, name, role);
+    // 作業中の社員は「何をしているか」を短く表示（空なら要素自体を出さない）
+    const doingText = e.status === 'working' ? String(e.doing || '').trim() : '';
+    if (doingText) {
+      const doing = document.createElement('span');
+      doing.className = 'org-member-doing';
+      doing.textContent = doingText;
+      doing.title = doingText;
+      node.append(doing);
+    }
     return node;
   }));
   if (employees.length !== 6) org.style.gridTemplateColumns = `repeat(${Math.min(employees.length, 6)}, minmax(0, 1fr))`;
@@ -313,6 +322,7 @@ function renderEmployees(changedSlug) {
     const doing = card.querySelector('.card-doing');
     doing.textContent = e.doing || (e.hasRow ? '—' : 'データ未登録');
     doing.classList.toggle('is-empty', !e.doing);
+    doing.title = e.doing || ''; // 2行で省略されても全文をツールチップで確認できるように
 
     const waitingText = displayName(e.waiting);
     const waiting = card.querySelector('.card-waiting');
