@@ -616,7 +616,8 @@ function closeDetail() {
   $('#detail-overlay').hidden = true;
 }
 function setupDetail() {
-  $('#staff-grid').addEventListener('click', (ev) => {
+  const staffGrid = $('#staff-grid');
+  if (staffGrid) staffGrid.addEventListener('click', (ev) => {
     const card = ev.target.closest('.card');
     if (card && card.dataset.slug) openDetail(card.dataset.slug);
   });
