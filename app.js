@@ -24,6 +24,7 @@ const EMPLOYEE_FIELDS = {
   doing:   ['current_task', 'doing', 'activity', 'task', 'now_doing', 'current_activity', 'note'],
   waiting: ['waiting_for', 'waiting_on', 'blocked_by', 'waiting'],
   avatar:  ['avatar_url', 'avatar', 'image_url'],
+  engine:  ['engine'],
   updated: ['updated_at', 'last_active_at', 'modified_at'],
 };
 const EVENT_FIELDS = {
@@ -36,18 +37,43 @@ const EVENT_FIELDS = {
 
 /* 既定の社員名簿（DBに名前・役割・MBTI・画像が無い場合もこの値で表示する） */
 const ROSTER = [
-  { slug: 'hazuki', name: '葉月', role: 'リサーチャー',     mbti: 'INTP', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/01-hazuki.png' },
-  { slug: 'fumi',   name: '文',   role: '脚本ライター',     mbti: 'ENFP', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/02-fumi.png' },
-  { slug: 'aya',    name: '彩',   role: 'イラストレーター', mbti: 'ISFP', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/03-aya.png' },
-  { slug: 'ritsu',  name: '律',   role: '動画編集者',       mbti: 'ISTP', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/04-ritsu.png' },
-  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
-  { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/06-minori.png' },
+  { slug: 'hazuki', name: '葉月', role: 'リサーチャー',     mbti: 'INTP', engine: 'GPT',         avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/01-hazuki.png' },
+  { slug: 'fumi',   name: '文',   role: '脚本ライター',     mbti: 'ENFP', engine: 'GPT',         avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/02-fumi.png' },
+  { slug: 'aya',    name: '彩',   role: 'イラストレーター', mbti: 'ISFP', engine: 'GPT',         avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/03-aya.png' },
+  { slug: 'ritsu',  name: '律',   role: '動画編集者',       mbti: 'ISTP', engine: 'Claude Code', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/04-ritsu.png' },
+  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', engine: 'Claude Code', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
+  { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', engine: 'GPT',         avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/06-minori.png' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
   { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
   { slug: 'urara', name: 'うらら', role: '統括', aliases: ['manager', 'lead', '統括'] },
 ];
+
+function engineKind(engine) {
+  const s = String(engine || '').toLowerCase();
+  if (s.includes('claude')) return 'claude';
+  if (s.includes('gpt') || s.includes('chatgpt') || s.includes('openai') || s.includes('codex')) return 'chatgpt';
+  return '';
+}
+const ENGINE_ICONS = {
+  chatgpt: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-chatgpt.svg',
+  claude: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-claude.svg',
+};
+const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code' };
+function setEngineBadge(avatarEl, engine) {
+  const kind = engineKind(engine);
+  let badge = avatarEl.querySelector('.engine-badge');
+  if (!kind) { if (badge) badge.remove(); return; }
+  if (!badge) {
+    badge = document.createElement('img');
+    badge.className = 'engine-badge';
+    badge.alt = '';
+    avatarEl.appendChild(badge);
+  }
+  badge.src = ENGINE_ICONS[kind];
+  badge.title = ENGINE_NAMES[kind];
+}
 
 const STATUS_LABELS = { idle: '待機', working: '作業中', waiting: '待ち', blocked: 'ブロック' };
 const STATUS_ALIASES = {
@@ -207,6 +233,7 @@ function buildEmployees() {
     const dbRole = pick(row, EMPLOYEE_FIELDS.role);
     const dbMbti = pick(row, EMPLOYEE_FIELDS.mbti);
     const dbAvatar = pick(row, EMPLOYEE_FIELDS.avatar);
+    const dbEngine = pick(row, EMPLOYEE_FIELDS.engine);
 
     if (person && !used.has(person.index)) {
       used.add(person.index);
@@ -216,13 +243,14 @@ function buildEmployees() {
         role: dbRole || base.role,
         mbti: dbMbti || base.mbti,
         avatar: dbAvatar || base.avatar,
+        engine: dbEngine || base.engine || '',
       });
     } else {
       // 名簿外の社員（今後増えた場合など）も表示する
       extras.push({
         slug: String(pick(row, EMPLOYEE_FIELDS.key) ?? rowId(row)),
         name: dbName || String(pick(row, EMPLOYEE_FIELDS.key) ?? '名称未設定'),
-        role: dbRole || '', mbti: dbMbti || '', avatar: dbAvatar || '',
+        role: dbRole || '', mbti: dbMbti || '', avatar: dbAvatar || '', engine: dbEngine || '',
         index: ROSTER.length + extras.length,
         ...merged,
       });
@@ -252,6 +280,7 @@ function renderEmployees(changedSlug) {
     const role = document.createElement('span');
     role.className = 'org-member-role';
     role.textContent = e.role;
+    setEngineBadge(av, e.engine);
     node.append(av, name, role);
     return node;
   }));
@@ -276,6 +305,7 @@ function renderEmployees(changedSlug) {
     const mbti = card.querySelector('.mbti');
     mbti.textContent = e.mbti || '';
     mbti.hidden = !e.mbti;
+    setEngineBadge(card.querySelector('.avatar'), e.engine);
     const pill = card.querySelector('.status-pill');
     pill.textContent = STATUS_LABELS[e.status];
     if (e.rawStatus && normalizeStatus(e.rawStatus) !== e.status) pill.title = `元の値: ${e.rawStatus}`;
