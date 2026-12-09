@@ -272,6 +272,29 @@ h1, h2, h3, p { margin: 0; }
 /* 組織図のリーダーノード（うらら）用：顔アイコンとバッジのサイズ調整のみ */
 .org-leader .avatar { width: 36px; height: 36px; }
 .org-leader .avatar img.engine-badge { width: 16px; height: 16px; top: -3px; left: -3px; }
+/* うららノード：名前・バッジの下に作業内容／待ちを縦並びで表示（れつのノードには影響しない） */
+.org-leader[data-leader="urara"] {
+  max-width: min(360px, 100%); min-width: 0;
+  border-radius: 22px; /* 2行になっても角が不自然にならないよう、pill より控えめな角丸 */
+  padding-right: 16px;
+}
+.org-leader-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.org-leader-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.org-leader-head .org-name { white-space: nowrap; }
+.org-leader-doing,
+.org-leader-waiting {
+  font-size: 11px; line-height: 1.35; word-break: break-word;
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.org-leader-doing { color: var(--text); }
+.org-leader-waiting { color: color-mix(in srgb, var(--st-waiting) 55%, var(--muted)); animation: none; }
+/* 状態色：idle は通常表示のまま、working/waiting/blocked は社員タイルと同じ色付け */
+.org-leader[data-leader="urara"][data-status="working"],
+.org-leader[data-leader="urara"][data-status="waiting"],
+.org-leader[data-leader="urara"][data-status="blocked"] {
+  background: var(--st-bg); border-color: color-mix(in srgb, var(--st) 45%, transparent);
+}
 .status-pill {
   flex: none; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
   background: var(--st-bg); color: var(--text); border: 1px solid var(--st);
@@ -300,7 +323,8 @@ h1, h2, h3, p { margin: 0; }
   50%      { box-shadow: 0 0 18px 5px color-mix(in srgb, var(--st-working) 65%, transparent); }
 }
 .org-member[data-status="working"],
-.card[data-status="working"] {
+.card[data-status="working"],
+.org-leader[data-leader="urara"][data-status="working"] {
   /* 静止時（reduced-motion 時）にも残る、控えめなグロー */
   box-shadow: 0 0 12px 3px color-mix(in srgb, var(--st-working) 45%, transparent);
   animation: floaty 3s ease-in-out infinite, glowPulse 2s ease-in-out infinite;
@@ -311,7 +335,8 @@ h1, h2, h3, p { margin: 0; }
 }
 /* 作業中社員のアバター：既存のステータスリングに同色の光の輪を重ねる */
 .org-member[data-status="working"] .avatar,
-.card[data-status="working"] .avatar {
+.card[data-status="working"] .avatar,
+.org-leader[data-leader="urara"][data-status="working"] .avatar {
   box-shadow:
     0 0 0 3px var(--st-working),
     0 0 10px 4px color-mix(in srgb, var(--st-working) 55%, transparent);
@@ -347,11 +372,14 @@ h1, h2, h3, p { margin: 0; }
   .rt-label { display: none; }
   .staff-grid { grid-template-columns: minmax(0, 1fr); }
   .org-member .avatar { width: 38px; height: 38px; }
+  /* うららノード：画面幅に収め、作業内容は折り返し＋2行クランプではみ出さない */
+  .org-leader[data-leader="urara"] { max-width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   /* floaty・glowPulse を止める。working の静かなグロー（box-shadow）とアバターの光の輪は残る */
   .card.flash, .tl-item.new,
   .org-member[data-status="working"], .card[data-status="working"],
-  .card[data-status="working"].flash { animation: none; }
+  .card[data-status="working"].flash,
+  .org-leader[data-leader="urara"][data-status="working"] { animation: none; }
 }

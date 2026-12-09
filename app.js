@@ -261,9 +261,64 @@ function buildEmployees() {
   return [...list, ...extras];
 }
 
+/* ---------- 統括（うらら）の状態 ---------- */
+/** company_employees から指定リーダー（slug）の行を探す。id 一致を優先し、無ければ slug/名前列で照合 */
+function findLeaderRow(slug) {
+  const leader = LEADERS.find((p) => p.slug === slug);
+  if (!leader) return null;
+  let fallback = null;
+  for (const row of state.employeeRows.values()) {
+    if (norm(row.id) === slug) return row;
+    if (!fallback && [...EMPLOYEE_FIELDS.key, ...EMPLOYEE_FIELDS.name].some((c) => {
+      const v = norm(row[c]);
+      return v && (v === leader.slug || v === norm(leader.name));
+    })) fallback = row;
+  }
+  return fallback;
+}
+
+/** 組織図のうららノードへ status / current_task / waiting_for を反映（行が無い・取得前は作業内容を出さない） */
+function renderLeaderStatus() {
+  const node = document.querySelector('.org-leader[data-leader="urara"]');
+  if (!node) return;
+  const doingEl = node.querySelector('.org-leader-doing');
+  const waitingEl = node.querySelector('.org-leader-waiting');
+  const row = findLeaderRow('urara');
+
+  let status = null;
+  let doingText = '';
+  let waitingText = '';
+  if (row) {
+    status = knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status)));
+    if (status === 'working') doingText = String(pick(row, EMPLOYEE_FIELDS.doing) ?? '').trim();
+    if (status === 'waiting') waitingText = displayName(String(pick(row, EMPLOYEE_FIELDS.waiting) ?? '').trim());
+  }
+
+  if (status) {
+    node.dataset.status = status;
+    node.title = `うらら（統括）: ${STATUS_LABELS[status]}`;
+  } else {
+    delete node.dataset.status;
+    node.removeAttribute('title');
+  }
+
+  if (doingEl) {
+    doingEl.textContent = doingText;
+    doingEl.title = doingText;
+    doingEl.hidden = !doingText;
+  }
+  if (waitingEl) {
+    const w = waitingText ? `待ち: ${waitingText}` : '';
+    waitingEl.textContent = w;
+    waitingEl.title = w;
+    waitingEl.hidden = !w;
+  }
+}
+
 /* ---------- 描画 ---------- */
 function renderEmployees(changedSlug) {
   const employees = buildEmployees();
+  renderLeaderStatus();
 
   // 組織図
   const org = $('#org-members');
