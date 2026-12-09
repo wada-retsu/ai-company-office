@@ -385,12 +385,12 @@ function renderEmployees(changedSlug) {
     return node;
   };
   const orgGroups = [
-    { label: 'Claude Code', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
-    { label: 'ChatGPT', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => engineKind(e.engine) !== 'claude') },
+    { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => engineKind(e.engine) !== 'claude') },
+    { label: 'Claude Code', kind: 'claude', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
   ];
   org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
     const box = document.createElement('div');
-    box.className = 'org-group';
+    box.className = 'org-group ' + g.kind;
     const head = document.createElement('div');
     head.className = 'org-group-head';
     const ic = document.createElement('img');
