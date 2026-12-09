@@ -417,6 +417,122 @@ function renderEmployees(changedSlug) {
     .filter((k) => counts[k]).map((k) => `${STATUS_LABELS[k]} ${counts[k]}`).join(' / ');
 }
 
+/* ---------- クレジット（使用量の見える化） ---------- */
+const CREDITS_TABLE = 'company_credits';
+const CREDIT_STATUS_TABLE = 'company_credit_status';
+const fmtCompact = new Intl.NumberFormat('ja-JP', { notation: 'compact', maximumFractionDigits: 1 });
+
+async function loadCredits() {
+  if (!sb) return;
+  const [rows, status] = await Promise.all([
+    sb.from(CREDITS_TABLE).select('*'),
+    sb.from(CREDIT_STATUS_TABLE).select('*'),
+  ]);
+  renderCredits(rows.error ? [] : (rows.data || []), status.error ? [] : (status.data || []));
+}
+
+function creditsCard(title, lines, note) {
+  const card = document.createElement('div');
+  card.className = 'credit-card';
+  const h = document.createElement('h3');
+  h.textContent = title;
+  card.append(h);
+  for (const [label, value] of lines) {
+    const p = document.createElement('p');
+    p.className = 'credit-line';
+    const s = document.createElement('span');
+    s.className = 'muted small';
+    s.textContent = label;
+    const b = document.createElement('strong');
+    b.textContent = value;
+    p.append(s, b);
+    card.append(p);
+  }
+  if (note) {
+    const n = document.createElement('p');
+    n.className = 'muted small credit-note';
+    n.textContent = note;
+    card.append(n);
+  }
+  return card;
+}
+
+function rateBar(label, pct) {
+  const wrap = document.createElement('div');
+  wrap.className = 'rate';
+  const head = document.createElement('p');
+  head.className = 'credit-line';
+  const s = document.createElement('span');
+  s.className = 'muted small';
+  s.textContent = label;
+  const b = document.createElement('strong');
+  b.textContent = pct === null || pct === undefined ? '—' : `${pct}%`;
+  head.append(s, b);
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  const fill = document.createElement('i');
+  const v = Math.max(0, Math.min(100, Number(pct) || 0));
+  fill.style.width = `${v}%`;
+  if (v >= 80) fill.className = 'high';
+  else if (v >= 50) fill.className = 'mid';
+  bar.append(fill);
+  wrap.append(head, bar);
+  return wrap;
+}
+
+function renderCredits(rows, statusRows) {
+  const grid = $('#credits-grid');
+  if (!grid) return;
+  const now = new Date();
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const weekStart = ymd(monday);
+  const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const sum = (engine, from) => rows
+    .filter((r) => r.engine === engine && r.date >= from)
+    .reduce((a, r) => ({
+      total: a.total + (r.input_tokens || 0) + (r.output_tokens || 0) + (r.cache_tokens || 0),
+      output: a.output + (r.output_tokens || 0),
+      sessions: a.sessions + (r.sessions || 0),
+    }), { total: 0, output: 0, sessions: 0 });
+
+  const cards = [];
+  const ccW = sum('claude-code', weekStart);
+  const ccM = sum('claude-code', monthStart);
+  cards.push(creditsCard('Claude Code（匠・律）', [
+    ['今週', `${fmtCompact.format(ccW.total)} トークン`],
+    ['今月', `${fmtCompact.format(ccM.total)} トークン`],
+    ['今月の出力', fmtCompact.format(ccM.output)],
+    ['今月のセッション', `${ccM.sessions}`],
+  ], 'PCのセッションログから毎朝集計'));
+
+  const cxW = sum('codex', weekStart);
+  const cxM = sum('codex', monthStart);
+  const codexCard = creditsCard('ChatGPT・Codex（葉月・文・彩・実・ミンジュ・ディエゴ）', [
+    ['今週', `${fmtCompact.format(cxW.total)} トークン`],
+    ['今月', `${fmtCompact.format(cxM.total)} トークン`],
+    ['今月の出力', fmtCompact.format(cxM.output)],
+    ['今月のセッション', `${cxM.sessions}`],
+  ], 'PCのCodexログから毎朝集計');
+  const st = statusRows.find((r) => r.engine === 'codex');
+  if (st) {
+    codexCard.append(rateBar('直近5時間の使用率', st.primary_pct));
+    codexCard.append(rateBar('週間枠の使用率', st.secondary_pct));
+  }
+  cards.push(codexCard);
+
+  cards.push(creditsCard('Muse（うらら）', [], '使用量はアプリ側の表示のみのため、ここでは集計していません（「アプリで確認」）'));
+  cards.push(creditsCard('ChatGPT Web（画像生成など）', [], '計測不可（APIで取得できないため）。目安は手動記録で管理'));
+
+  grid.replaceChildren(...cards);
+  const upd = $('#credits-updated');
+  if (upd) {
+    const latest = rows.reduce((a, r) => (r.date > a ? r.date : a), '');
+    upd.textContent = latest ? `集計: ${latest} まで` : 'まだ集計データがありません';
+  }
+}
+
 /* ---------- 社員詳細（タップで開く） ---------- */
 function openDetail(slug) {
   const e = buildEmployees().find((x) => x.slug === slug);
@@ -570,6 +686,7 @@ async function loadAll() {
   showDataError(errors.length ? `データ取得エラー（RLSポリシー・テーブル名を確認してください）: ${errors.join(' / ')}` : '');
   renderEmployees();
   renderTimeline();
+  loadCredits();
   state.firstLoadDone = true;
 }
 

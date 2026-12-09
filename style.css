@@ -376,6 +376,22 @@ h1, h2, h3, p { margin: 0; }
   .org-leader[data-leader="urara"] { max-width: 100%; }
 }
 
+.credits-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.credit-card {
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface-2, transparent);
+  padding: 14px; display: flex; flex-direction: column; gap: 6px;
+}
+.credit-card h3 { margin: 0 0 4px; font-size: 15px; }
+.credit-line { display: flex; justify-content: space-between; align-items: baseline; margin: 0; gap: 8px; }
+.credit-line strong { font-size: 15px; white-space: nowrap; }
+.credit-note { margin: 4px 0 0; line-height: 1.5; }
+.rate { margin-top: 6px; }
+.bar { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 4px; }
+.bar i { display: block; height: 100%; background: var(--st-working); border-radius: 99px; }
+.bar i.mid { background: var(--st-waiting); }
+.bar i.high { background: var(--st-blocked); }
+
 .card, .org-member { cursor: pointer; }
 .modal-overlay {
   position: fixed; inset: 0; z-index: 50;
