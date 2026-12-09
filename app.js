@@ -99,6 +99,7 @@ const state = {
   channel: null,
   userId: null,
   firstLoadDone: false,
+  timelineFilter: 'all',
 };
 
 /* ---------- ユーティリティ ---------- */
@@ -526,6 +527,12 @@ function renderCredits(rows, statusRows) {
   cards.push(creditsCard('ChatGPT Web（画像生成など）', [], '計測不可（APIで取得できないため）。目安は手動記録で管理'));
 
   grid.replaceChildren(...cards);
+  const costs = $('#credits-costs');
+  if (costs) {
+    const MONTHLY_FIXED = 6500; // Claude Pro 約3,500円 + ChatGPT Plus 3,000円
+    const months = Math.max(1, (now.getFullYear() - 2026) * 12 + (now.getMonth() + 1 - 12) + 1);
+    costs.textContent = `固定費：今月 約${MONTHLY_FIXED.toLocaleString('ja-JP')}円（Claude Pro 約3,500円＋ChatGPT Plus 3,000円）／累積赤字 約${(MONTHLY_FIXED * months).toLocaleString('ja-JP')}円（2026年12月〜${months}か月分・収益はまだ0の投資フェーズ）`;
+  }
   const upd = $('#credits-updated');
   if (upd) {
     const latest = rows.reduce((a, r) => (r.date > a ? r.date : a), '');
@@ -590,6 +597,25 @@ function eventTime(ev) {
   return Number.isNaN(t) ? 0 : t;
 }
 
+/* 社内SNS: メッセージ先頭の【タグ】を抽出（朝会／週次会議／受け渡し／依頼／相談／成果物 など） */
+function eventTag(ev) {
+  const m = pick(ev, EVENT_FIELDS.message);
+  if (typeof m !== 'string') return null;
+  const mm = m.match(/^【([^】]{1,12})】/);
+  return mm ? mm[1] : null;
+}
+const TAG_CATEGORIES = {
+  meeting: ['朝会', '週次会議'],
+  handoff: ['受け渡し'],
+  request: ['依頼', '相談'],
+  work: ['成果物'],
+};
+function eventMatchesFilter(ev) {
+  if (state.timelineFilter === 'all') return true;
+  const tag = eventTag(ev);
+  return tag !== null && (TAG_CATEGORIES[state.timelineFilter] || []).includes(tag);
+}
+
 function renderEventItem(ev, isNew) {
   const li = document.createElement('li');
   li.className = 'tl-item' + (isNew ? ' new' : '');
@@ -618,6 +644,13 @@ function renderEventItem(ev, isNew) {
     else t.textContent = String(type);
     meta.appendChild(t);
   }
+  const tag = eventTag(ev);
+  if (tag) {
+    const chip = document.createElement('span');
+    chip.className = 'tl-chip';
+    chip.textContent = tag;
+    meta.appendChild(chip);
+  }
   const target = pick(ev, EVENT_FIELDS.target);
   if (target !== undefined && target !== actorRaw) {
     const tg = document.createElement('span');
@@ -633,7 +666,9 @@ function renderEventItem(ev, isNew) {
   const msg = document.createElement('p');
   msg.className = 'tl-message';
   const m = pick(ev, EVENT_FIELDS.message);
-  msg.textContent = m !== undefined ? (typeof m === 'object' ? JSON.stringify(m) : String(m)) : '';
+  let msgText = m !== undefined ? (typeof m === 'object' ? JSON.stringify(m) : String(m)) : '';
+  if (tag) msgText = msgText.replace(/^【[^】]{1,12}】\s*/, '');
+  msg.textContent = msgText;
 
   main.append(meta, msg);
   li.appendChild(main);
@@ -642,8 +677,22 @@ function renderEventItem(ev, isNew) {
 
 function renderTimeline(newKeys = new Set()) {
   const ol = $('#timeline');
-  ol.replaceChildren(...state.events.map((ev) => renderEventItem(ev, newKeys.has(eventKey(ev)))));
-  $('#timeline-empty').hidden = state.events.length > 0;
+  const visible = state.events.filter(eventMatchesFilter);
+  ol.replaceChildren(...visible.map((ev) => renderEventItem(ev, newKeys.has(eventKey(ev)))));
+  $('#timeline-empty').hidden = visible.length > 0;
+  $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
+}
+
+function setupTimelineFilter() {
+  const bar = $('#tl-filters');
+  if (!bar) return;
+  bar.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-filter]');
+    if (!btn) return;
+    state.timelineFilter = btn.dataset.filter;
+    for (const b of bar.querySelectorAll('button')) b.classList.toggle('active', b === btn);
+    renderTimeline();
+  });
 }
 
 /* ---------- データ取得 ---------- */
@@ -884,6 +933,7 @@ async function main() {
   });
   setupLogin();
   setupDetail();
+  setupTimelineFilter();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');

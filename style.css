@@ -376,6 +376,18 @@ h1, h2, h3, p { margin: 0; }
   .org-leader[data-leader="urara"] { max-width: 100%; }
 }
 
+.tl-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.tl-filters button {
+  font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 99px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+}
+.tl-filters button.active { background: var(--text); color: var(--bg, #fff); border-color: var(--text); }
+.tl-chip {
+  font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 99px;
+  background: var(--st-working-bg); color: var(--st-working); white-space: nowrap;
+}
+#credits-costs { margin: 12px 0 0; line-height: 1.6; }
+
 .credits-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
 .credit-card {
   border: 1px solid var(--border); border-radius: 14px;
