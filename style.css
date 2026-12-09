@@ -210,6 +210,15 @@ h1, h2, h3, p { margin: 0; }
   display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
 }
+/* 待ちの社員の「何待ちか」（アニメーションなし。waiting 色寄りの控えめな文字色） */
+.org-member-waiting {
+  width: 100%; margin-top: 2px; padding: 0 2px;
+  font-size: 11px; line-height: 1.35; word-break: break-word;
+  color: color-mix(in srgb, var(--st-waiting) 55%, var(--muted));
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  animation: none;
+}
 @media (max-width: 720px) {
   .org-members { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .org-members::before { display: none; }
@@ -260,6 +269,9 @@ h1, h2, h3, p { margin: 0; }
   filter: drop-shadow(0 0 2px rgba(255,255,255,.95)) drop-shadow(0 1px 2px rgba(0,0,0,.35));
 }
 .org-member .avatar img.engine-badge { width: 19px; height: 19px; top: -3px; left: -3px; }
+/* 組織図のリーダーノード（うらら）用：顔アイコンとバッジのサイズ調整のみ */
+.org-leader .avatar { width: 36px; height: 36px; }
+.org-leader .avatar img.engine-badge { width: 16px; height: 16px; top: -3px; left: -3px; }
 .status-pill {
   flex: none; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
   background: var(--st-bg); color: var(--text); border: 1px solid var(--st);
@@ -282,10 +294,28 @@ h1, h2, h3, p { margin: 0; }
   0%, 100% { transform: translateY(0); }
   50%      { transform: translateY(-3px); }
 }
+/* ===== 作業中のグロー（working のみ。--st-working 色で外側に光る＋ゆっくり明滅） ===== */
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 6px 1px color-mix(in srgb, var(--st-working) 30%, transparent); }
+  50%      { box-shadow: 0 0 18px 5px color-mix(in srgb, var(--st-working) 65%, transparent); }
+}
 .org-member[data-status="working"],
-.card[data-status="working"] { animation: floaty 3s ease-in-out infinite; }
-/* 作業中カードが更新フラッシュする時も揺れを止めない */
-.card[data-status="working"].flash { animation: flash 1.2s ease-out, floaty 3s ease-in-out infinite; }
+.card[data-status="working"] {
+  /* 静止時（reduced-motion 時）にも残る、控えめなグロー */
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--st-working) 45%, transparent);
+  animation: floaty 3s ease-in-out infinite, glowPulse 2s ease-in-out infinite;
+}
+/* 作業中カードが更新フラッシュする時も揺れ・明滅を止めない */
+.card[data-status="working"].flash {
+  animation: flash 1.2s ease-out, floaty 3s ease-in-out infinite, glowPulse 2s ease-in-out infinite;
+}
+/* 作業中社員のアバター：既存のステータスリングに同色の光の輪を重ねる */
+.org-member[data-status="working"] .avatar,
+.card[data-status="working"] .avatar {
+  box-shadow:
+    0 0 0 3px var(--st-working),
+    0 0 10px 4px color-mix(in srgb, var(--st-working) 55%, transparent);
+}
 
 /* ===== タイムライン ===== */
 .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 70vh; overflow-y: auto; }
@@ -320,6 +350,7 @@ h1, h2, h3, p { margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* floaty・glowPulse を止める。working の静かなグロー（box-shadow）とアバターの光の輪は残る */
   .card.flash, .tl-item.new,
   .org-member[data-status="working"], .card[data-status="working"],
   .card[data-status="working"].flash { animation: none; }

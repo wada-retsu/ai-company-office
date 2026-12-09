@@ -47,11 +47,12 @@ const ROSTER = [
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
   { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
-  { slug: 'urara', name: 'うらら', role: '統括', aliases: ['manager', 'lead', '統括'] },
+  { slug: 'urara', name: 'うらら', role: '統括', aliases: ['manager', 'lead', '統括'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
 ];
 
 function engineKind(engine) {
   const s = String(engine || '').toLowerCase();
+  if (s.includes('muse')) return 'muse';
   if (s.includes('claude')) return 'claude';
   if (s.includes('gpt') || s.includes('chatgpt') || s.includes('openai') || s.includes('codex')) return 'chatgpt';
   return '';
@@ -59,8 +60,9 @@ function engineKind(engine) {
 const ENGINE_ICONS = {
   chatgpt: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-chatgpt.svg',
   claude: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-claude.svg',
+  muse: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-muse.png',
 };
-const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code' };
+const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse' };
 function setEngineBadge(avatarEl, engine) {
   const kind = engineKind(engine);
   let badge = avatarEl.querySelector('.engine-badge');
@@ -290,6 +292,15 @@ function renderEmployees(changedSlug) {
       doing.textContent = doingText;
       doing.title = doingText;
       node.append(doing);
+    }
+    // 待ちの社員は「何待ちか」を表示（displayName で名前に変換。空なら要素自体を出さない）
+    const waitingText = e.status === 'waiting' ? displayName(String(e.waiting ?? '').trim()) : '';
+    if (waitingText) {
+      const waiting = document.createElement('span');
+      waiting.className = 'org-member-waiting';
+      waiting.textContent = `待ち: ${waitingText}`;
+      waiting.title = `待ち: ${waitingText}`;
+      node.append(waiting);
     }
     return node;
   }));
@@ -532,6 +543,18 @@ function unsubscribe() {
   }
   setRtStatus('off');
 }
+
+/* 組織図リーダーノード（うらら）の顔画像：読み込み失敗時は頭文字表示（既存の .no-img 仕組みを再利用） */
+function setupLeaderAvatars() {
+  document.querySelectorAll('.org-leader[data-leader] .avatar').forEach((av) => {
+    const img = av.querySelector('img:not(.engine-badge)');
+    if (!img) return;
+    img.onerror = () => av.classList.add('no-img');
+    img.onload = () => av.classList.remove('no-img');
+    if (img.complete && img.naturalWidth === 0) av.classList.add('no-img');
+  });
+}
+setupLeaderAvatars();
 
 /* ---------- 画面切替・認証 ---------- */
 async function enterOffice(session) {
