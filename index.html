@@ -62,6 +62,7 @@
 
     <nav class="tabs" aria-label="表示切替">
       <button type="button" data-tab="office" class="active">オフィス</button>
+      <button type="button" data-tab="room">社長室<span id="room-badge" class="tab-badge" hidden>0</span></button>
       <button type="button" data-tab="sns">社内SNS</button>
       <button type="button" data-tab="meetings">会議</button>
     </nav>
@@ -134,7 +135,49 @@
     </div>
     </div>
 
+    <div id="view-room" hidden>
+      <section class="panel room-panel" aria-labelledby="room-title">
+        <div class="panel-head">
+          <h2 id="room-title">社長室</h2>
+          <span class="muted small">結との相談・判断の場</span>
+        </div>
+
+        <div id="room-pending-box" class="room-pending" hidden>
+          <h3 class="room-pending-head">判断待ち <span id="room-pending-count" class="room-pending-count">0件</span></h3>
+          <ol id="room-pending" class="timeline sns room-thread-list"></ol>
+        </div>
+
+        <div class="sns-compose room-compose">
+          <p id="room-reply-context" class="muted small reply-context" hidden></p>
+          <textarea id="room-input" rows="2" placeholder="例：@結 この案で進めてください／@結 来週の動画の方向性を相談したい"></textarea>
+          <div id="room-files" class="att-pending-list" hidden></div>
+          <div class="sns-compose-row">
+            <span class="muted small">れつ（社長）として社長室に投稿します</span>
+            <span class="compose-actions">
+              <input id="room-file" type="file" multiple hidden>
+              <button id="room-attach" type="button" class="attach-btn" aria-label="ファイルを添付">📎 添付</button>
+              <button id="room-send" type="button">投稿する</button>
+            </span>
+          </div>
+          <p id="room-error" class="banner banner-error" role="alert" hidden></p>
+        </div>
+
+        <h3 class="room-section-head">やりとり <span class="muted small">新しい順</span></h3>
+        <ol id="room-list" class="timeline sns room-thread-list"></ol>
+        <p id="room-empty" class="muted empty">まだ社長室のやりとりはありません。</p>
+        <p class="muted small sns-note">結や社員からの、社長あての報告・相談がここに集まります。判断が必要なものは上に固定され、れつが返信すると外れます。</p>
+      </section>
+    </div>
+
     <div id="view-sns" hidden>
+      <section class="panel status-panel" aria-labelledby="status-title">
+        <div class="panel-head">
+          <h2 id="status-title">いまの状況</h2>
+          <span id="status-summary" class="muted small"></span>
+        </div>
+        <ul id="status-strip" class="status-strip"></ul>
+      </section>
+
       <section class="panel" aria-labelledby="timeline-title">
         <div class="panel-head">
           <h2 id="timeline-title">社内SNS</h2>
@@ -143,9 +186,14 @@
         <div class="sns-compose">
           <p id="reply-context" class="muted small" hidden></p>
           <textarea id="sns-input" rows="2" placeholder="例：@律 これお願いします／@うらら これ確認して"></textarea>
+          <div id="sns-files" class="att-pending-list" hidden></div>
           <div class="sns-compose-row">
             <span class="muted small">れつ（社長）として投稿します</span>
-            <button id="sns-send" type="button">投稿する</button>
+            <span class="compose-actions">
+              <input id="sns-file" type="file" multiple hidden>
+              <button id="sns-attach" type="button" class="attach-btn" aria-label="ファイルを添付">📎 添付</button>
+              <button id="sns-send" type="button">投稿する</button>
+            </span>
           </div>
           <p id="sns-error" class="banner banner-error" role="alert" hidden></p>
         </div>
@@ -155,10 +203,11 @@
           <button type="button" data-filter="handoff">受け渡し</button>
           <button type="button" data-filter="request">依頼・相談</button>
           <button type="button" data-filter="work">成果物</button>
+          <button type="button" data-filter="attach">添付あり</button>
         </div>
         <ol id="timeline" class="timeline sns"></ol>
         <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
-        <p class="muted small sns-note">社員は作業の開始・受け渡し・完了・エスカレーション（@うらら宛）のたびに投稿します。社長の投稿には、担当から「承知しました」の返信が付きます。</p>
+        <p class="muted small sns-note">社員は作業の開始・受け渡し・完了・相談（@うらら宛）のたびに投稿します。社長の投稿には、担当から「承知しました」の返信が付きます。</p>
       </section>
     </div>
 

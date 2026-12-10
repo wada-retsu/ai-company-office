@@ -52,7 +52,7 @@ const ROSTER = [
 const LEADERS = [
   { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
   { slug: 'urara', name: 'うらら', role: '秘書', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
-  { slug: 'yui', name: '結', role: '編集', aliases: ['editor', '編集', 'まとめ役', '編集担当'] },
+  { slug: 'yui', name: '結', role: '編集', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui.webp' },
 ];
 
 function engineKind(engine) {
@@ -102,7 +102,7 @@ const state = {
   userId: null,
   firstLoadDone: false,
   timelineFilter: 'all',
-  replyTo: null,
+  currentTab: 'office',
 };
 
 /* ---------- ユーティリティ ---------- */
@@ -334,6 +334,7 @@ function renderLeaderStatusFor(p) {
 function renderEmployees(changedSlug) {
   const employees = buildEmployees();
   renderLeaderStatus();
+  renderStatusStrip(employees);
 
   // 組織図（エンジン別の大きい枠に、横長タイルで社員を配置）
   const org = $('#org-members');
@@ -632,6 +633,11 @@ function setupDetail() {
     const node = ev.target.closest('.org-member');
     if (node && node.dataset.slug) openDetail(node.dataset.slug);
   });
+  const strip = $('#status-strip');
+  if (strip) strip.addEventListener('click', (ev) => {
+    const row = ev.target.closest('.status-row[data-slug]');
+    if (row) openDetail(row.dataset.slug);
+  });
   $('#detail-close').addEventListener('click', closeDetail);
   $('#detail-overlay').addEventListener('click', (ev) => {
     if (ev.target === ev.currentTarget) closeDetail();
@@ -650,12 +656,88 @@ function eventTime(ev) {
   return Number.isNaN(t) ? 0 : t;
 }
 
+/* ---------- 社長室マーカー・添付の解析 ---------- */
+/*
+ * 社長室の投稿は kind='message' で、text の先頭にマーカーを付ける（新規カラムなし）。
+ *   ROOM_MARKERS     … 社長室の投稿（先頭要素が投稿時に自動で付く値）
+ *   DECISION_MARKERS … 判断が必要な報告（これが付いた投稿も社長室に表示される）
+ * 表示時はマーカーを取り除く。マーカーを変える場合はここだけ直せばよい（配列に足せば旧表記も読める）。
+ */
+const ROOM_MARKERS = ['【社長室】'];
+const DECISION_MARKERS = ['【判断待ち】', '【要判断】'];
+const ROOM_POST_MARKER = ROOM_MARKERS[0];
+
+/* 添付：text 末尾の「📎 <URL>」行 */
+const ATTACH_BUCKET = 'deliverables';
+const ATTACH_MAX_BYTES = 50 * 1024 * 1024;
+const ATTACH_LINE_RE = /^\s*📎️?\s*(https?:\/\/\S+)\s*$/u;
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'bmp'];
+const VIDEO_EXTS = ['mp4', 'webm', 'mov', 'm4v', 'ogv'];
+
+function parseAttachment(url) {
+  let name = '';
+  let ext = '';
+  try {
+    const u = new URL(url);
+    const seg = u.pathname.split('/').filter(Boolean).pop() || '';
+    let base = seg;
+    try { base = decodeURIComponent(seg); } catch (e) { /* noop */ }
+    if (u.hash.length > 1) {
+      try { name = decodeURIComponent(u.hash.slice(1)); } catch (e) { name = ''; }
+    }
+    // アップロード時に付けた先頭の識別子（英数字＋ハイフン）は表示しない
+    if (!name) name = base.replace(/^[a-z0-9]{8,}-/, '') || base || u.hostname;
+    const m = (base.match(/\.([A-Za-z0-9]{1,8})$/) || name.match(/\.([A-Za-z0-9]{1,8})$/));
+    ext = m ? m[1].toLowerCase() : '';
+  } catch (e) {
+    name = url;
+  }
+  const kind = IMAGE_EXTS.includes(ext) ? 'image' : VIDEO_EXTS.includes(ext) ? 'video' : 'file';
+  return { url, name, kind };
+}
+
+/** 投稿本文を解析：社長室/判断マーカー・【タグ】・📎添付を取り出し、表示用の本文を返す */
+const parsedCache = new WeakMap();
+function parseEvent(ev) {
+  if (ev && typeof ev === 'object' && parsedCache.has(ev)) return parsedCache.get(ev);
+  const raw = pick(ev, EVENT_FIELDS.message);
+  let text = raw === undefined ? '' : (typeof raw === 'object' ? JSON.stringify(raw) : String(raw));
+  let room = false;
+  let decision = false;
+  for (let guard = 0; guard < 4; guard++) {
+    const t = text.replace(/^\s+/, '');
+    const d = DECISION_MARKERS.find((mk) => t.startsWith(mk));
+    const r = d ? null : ROOM_MARKERS.find((mk) => t.startsWith(mk));
+    if (!d && !r) break;
+    text = t.slice((d || r).length);
+    room = true;
+    if (d) decision = true;
+  }
+  if (room) text = text.replace(/^\s+/, '');
+
+  const attachments = [];
+  const kept = [];
+  for (const line of text.split('\n')) {
+    const m = line.match(ATTACH_LINE_RE);
+    if (m) attachments.push(parseAttachment(m[1]));
+    else kept.push(line);
+  }
+  text = kept.join('\n').replace(/\s+$/, '');
+
+  let tag = null;
+  const mm = text.match(/^【([^】]{1,12})】/);
+  if (mm) {
+    tag = mm[1];
+    text = text.replace(/^【[^】]{1,12}】\s*/, '');
+  }
+  const result = { room, decision, tag, body: text, attachments };
+  if (ev && typeof ev === 'object') parsedCache.set(ev, result);
+  return result;
+}
+
 /* 社内SNS: メッセージ先頭の【タグ】を抽出（朝会／週次会議／受け渡し／依頼／相談／成果物 など） */
 function eventTag(ev) {
-  const m = pick(ev, EVENT_FIELDS.message);
-  if (typeof m !== 'string') return null;
-  const mm = m.match(/^【([^】]{1,12})】/);
-  return mm ? mm[1] : null;
+  return parseEvent(ev).tag;
 }
 const TAG_CATEGORIES = {
   meeting: ['朝会', '週次会議'],
@@ -665,8 +747,26 @@ const TAG_CATEGORIES = {
 };
 function eventMatchesFilter(ev) {
   if (state.timelineFilter === 'all') return true;
+  if (state.timelineFilter === 'attach') return parseEvent(ev).attachments.length > 0;
   const tag = eventTag(ev);
   return tag !== null && (TAG_CATEGORIES[state.timelineFilter] || []).includes(tag);
+}
+
+/* イベント種別（内部コード）を画面用の言葉に置き換える。知らない英字コードは表示しない */
+const KIND_LABELS = {
+  start: '開始', started: '開始', task_start: '開始', task_started: '開始', begin: '開始',
+  handoff: '受け渡し', hand_off: '受け渡し',
+  done: '完了', complete: '完了', completed: '完了', finish: '完了', finished: '完了', task_done: '完了', task_completed: '完了',
+  escalation: '相談', escalate: '相談', escalated: '相談',
+  meeting: '会議', note: 'メモ', info: 'お知らせ', notice: 'お知らせ', update: '更新',
+  status: '状態の変化', status_change: '状態の変化', status_changed: '状態の変化',
+  deliverable: '成果物', report: '報告', request: '依頼',
+};
+function kindLabel(type) {
+  const key = norm(type);
+  if (KIND_LABELS[key]) return KIND_LABELS[key];
+  if (/^[\x20-\x7E]*$/.test(String(type))) return ''; // 英数字だけの内部コードは出さない
+  return String(type);
 }
 
 const MENTION_NAMES = ['全員', 'うらら', 'れつ', '結', '葉月', '文', '彩', '律', '匠', '実', 'ミンジュ', 'ディエゴ'];
@@ -686,14 +786,69 @@ function appendRichText(el, text) {
   if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
 }
 
-function renderEventItem(ev, isNew) {
+/** 添付の描画：画像はプレビュー、動画はプレーヤー、それ以外はファイル名のリンク */
+function renderAttachments(list) {
+  const box = document.createElement('div');
+  box.className = 'att-list';
+  for (const a of list) {
+    if (a.kind === 'image') {
+      const link = document.createElement('a');
+      link.className = 'att-img-link';
+      link.href = a.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.title = a.name;
+      const img = document.createElement('img');
+      img.className = 'att-img';
+      img.loading = 'lazy';
+      img.alt = a.name;
+      img.src = a.url;
+      img.onerror = () => { link.classList.add('att-broken'); link.textContent = `🖼️ ${a.name}`; };
+      link.appendChild(img);
+      box.appendChild(link);
+    } else if (a.kind === 'video') {
+      const v = document.createElement('video');
+      v.className = 'att-video';
+      v.controls = true;
+      v.preload = 'metadata';
+      v.playsInline = true;
+      v.src = a.url;
+      v.title = a.name;
+      box.appendChild(v);
+    } else {
+      const chip = document.createElement('a');
+      chip.className = 'att-chip';
+      chip.href = a.url;
+      chip.target = '_blank';
+      chip.rel = 'noopener noreferrer';
+      chip.textContent = `📄 ${a.name}`;
+      chip.title = a.name;
+      box.appendChild(chip);
+    }
+  }
+  return box;
+}
+
+/**
+ * 1件の投稿を描画する。
+ * opts.composer … 返信ボタンの宛先フォーム（'sns' | 'room'）
+ * opts.inRoom   … 社長室タブでの表示（「社長室」チップを出さない）
+ * opts.decisionState … 'pending' | 'done'（判断待ちの表示）
+ */
+function renderEventItem(ev, isNew, opts = {}) {
   const li = document.createElement('li');
   li.className = 'tl-item' + (isNew ? ' new' : '');
   li.dataset.key = eventKey(ev);
+  const parsed = parseEvent(ev);
 
   const actorRaw = pick(ev, EVENT_FIELDS.actor);
   const person = findPerson(actorRaw);
-  const actorName = person ? person.name : (actorRaw !== undefined ? String(actorRaw) : 'システム');
+  let actorName = 'システム';
+  if (person) actorName = person.name;
+  else if (actorRaw !== undefined) {
+    const s = String(actorRaw);
+    actorName = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) ? 'メンバー' : s; // 識別番号そのままは出さない
+  }
   const tlAv = makeAvatar(person && person.avatar, actorName);
   if (person && person.slug !== 'retsu') tlAv.dataset.mention = actorName;
   li.appendChild(tlAv);
@@ -711,26 +866,49 @@ function renderEventItem(ev, isNew) {
   const isMessage = type !== undefined && norm(type) === 'message';
   if (isMessage) li.classList.add('msg');
   if (type !== undefined && !isMessage) {
-    const t = document.createElement('span');
-    t.className = 'tl-type';
     const st = STATUS_ALIASES[norm(type)];
-    if (st) { t.dataset.status = st; t.textContent = STATUS_LABELS[st]; }
-    else t.textContent = String(type);
-    meta.appendChild(t);
+    const label = st ? STATUS_LABELS[st] : kindLabel(type);
+    if (label) {
+      const t = document.createElement('span');
+      t.className = 'tl-type';
+      if (st) t.dataset.status = st;
+      t.textContent = label;
+      meta.appendChild(t);
+    }
   }
-  const tag = eventTag(ev);
+  if (parsed.room && !opts.inRoom) {
+    const rc = document.createElement('span');
+    rc.className = 'tl-chip room-chip';
+    rc.textContent = parsed.decision ? '社長室・判断' : '社長室';
+    meta.appendChild(rc);
+  }
+  if (opts.decisionState) {
+    const dc = document.createElement('span');
+    dc.className = 'tl-chip decision-chip';
+    dc.dataset.state = opts.decisionState;
+    dc.textContent = opts.decisionState === 'pending' ? '判断待ち' : '判断済み';
+    meta.appendChild(dc);
+  }
+  const tag = parsed.tag;
   if (tag) {
     const chip = document.createElement('span');
     chip.className = 'tl-chip';
     chip.textContent = tag;
     meta.appendChild(chip);
   }
+  if (parsed.attachments.length) {
+    const ac = document.createElement('span');
+    ac.className = 'tl-att-count';
+    ac.textContent = `📎${parsed.attachments.length}`;
+    ac.title = `添付 ${parsed.attachments.length}件`;
+    meta.appendChild(ac);
+  }
   if (isMessage) {
     const rb = document.createElement('button');
     rb.type = 'button';
     rb.className = 'tl-reply-btn';
     rb.textContent = '返信';
-    rb.addEventListener('click', () => setReplyTo(ev, actorName));
+    rb.addEventListener('click', () => setReplyTo(ev, actorName, opts.composer || 'sns'));
     meta.appendChild(rb);
   }
   const target = pick(ev, EVENT_FIELDS.target);
@@ -745,15 +923,17 @@ function renderEventItem(ev, isNew) {
   time.textContent = formatTime(rawTime);
   meta.appendChild(time);
 
-  const msg = document.createElement('p');
-  msg.className = 'tl-message';
-  const m = pick(ev, EVENT_FIELDS.message);
-  let msgText = m !== undefined ? (typeof m === 'object' ? JSON.stringify(m) : String(m)) : '';
-  if (tag) msgText = msgText.replace(/^【[^】]{1,12}】\s*/, '');
-  if (isMessage) appendRichText(msg, msgText);
-  else msg.textContent = msgText;
+  main.appendChild(meta);
+  const msgText = parsed.body;
+  if (msgText || !parsed.attachments.length) {
+    const msg = document.createElement('p');
+    msg.className = 'tl-message';
+    if (isMessage) appendRichText(msg, msgText);
+    else msg.textContent = msgText;
+    main.appendChild(msg);
+  }
+  if (parsed.attachments.length) main.appendChild(renderAttachments(parsed.attachments));
 
-  main.append(meta, msg);
   li.appendChild(main);
   return li;
 }
@@ -785,13 +965,170 @@ function renderTimeline(newKeys = new Set()) {
   $('#timeline-empty').hidden = visible.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
   renderMeetings();
+  renderRoom(newKeys);
 }
 
-/* アイコンクリックでメンションを入力欄へ */
+/* ---------- 社長室タブ ---------- */
+function isFromRetsu(ev) {
+  const p = findPerson(pick(ev, EVENT_FIELDS.actor));
+  return !!p && p.slug === 'retsu';
+}
+
+/**
+ * 社長室スレッドを組み立てる。
+ * 投稿から親をたどり、いちばん上にある社長室マーカー付き投稿をスレッドの起点とする
+ * （起点への返信はマーカーが無くてもスレッドに含める）。
+ */
+function buildRoomThreads() {
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+  const parentOf = (ev) => {
+    const pid = pick(ev, EVENT_FIELDS.parent);
+    if (pid === undefined || pid === null) return null;
+    const p = byKey.get(String(pid));
+    return p && p !== ev ? p : null;
+  };
+  const threads = new Map(); // rootKey -> { root, members[] }
+  for (const ev of state.events) {
+    let root = null;
+    let cur = ev;
+    const seen = new Set();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      if (parseEvent(cur).room) root = cur;
+      cur = parentOf(cur);
+    }
+    if (!root) continue;
+    const rk = eventKey(root);
+    if (!threads.has(rk)) threads.set(rk, { root, members: [] });
+    threads.get(rk).members.push(ev);
+  }
+  const list = [];
+  for (const t of threads.values()) {
+    const sorted = t.members.slice().sort((a, b) => eventTime(a) - eventTime(b));
+    const replies = sorted.filter((e) => e !== t.root);
+    // 判断待ち：判断マーカー付きの投稿のあと、社長（れつ）の返信がまだ無いもの
+    // （時刻順に見て、最後の社長返信より後に判断依頼が残っていれば判断待ち）
+    let pendingAt = null;
+    let hadDecision = false;
+    for (const e of sorted) {
+      if (isFromRetsu(e)) pendingAt = null;
+      else if (parseEvent(e).decision) {
+        hadDecision = true;
+        if (pendingAt === null) pendingAt = eventTime(e) || 1;
+      }
+    }
+    const pending = pendingAt !== null;
+    const latest = sorted.reduce((a, e) => Math.max(a, eventTime(e)), 0);
+    list.push({ root: t.root, replies, pending, hadDecision, pendingAt, latest });
+  }
+  return list;
+}
+
+function renderRoomThread(t, newKeys) {
+  const items = [];
+  const rootLi = renderEventItem(t.root, newKeys.has(eventKey(t.root)), {
+    composer: 'room', inRoom: true,
+    decisionState: t.hadDecision ? (t.pending ? 'pending' : 'done') : undefined,
+  });
+  rootLi.classList.add('thread-root');
+  items.push(rootLi);
+  for (const r of t.replies) {
+    const li = renderEventItem(r, newKeys.has(eventKey(r)), { composer: 'room', inRoom: true });
+    li.classList.add('reply');
+    items.push(li);
+  }
+  return items;
+}
+
+function renderRoom(newKeys = new Set()) {
+  const list = $('#room-list');
+  if (!list) return;
+  const threads = buildRoomThreads();
+  const pending = threads.filter((t) => t.pending).sort((a, b) => b.pendingAt - a.pendingAt);
+  const rest = threads.filter((t) => !t.pending).sort((a, b) => b.latest - a.latest);
+
+  const pendingList = $('#room-pending');
+  const pendingBox = $('#room-pending-box');
+  if (pendingList) pendingList.replaceChildren(...pending.flatMap((t) => renderRoomThread(t, newKeys)));
+  if (pendingBox) pendingBox.hidden = pending.length === 0;
+  const pc = $('#room-pending-count');
+  if (pc) pc.textContent = `${pending.length}件`;
+
+  list.replaceChildren(...rest.flatMap((t) => renderRoomThread(t, newKeys)));
+  const empty = $('#room-empty');
+  if (empty) empty.hidden = threads.length > 0;
+
+  const badge = $('#room-badge');
+  if (badge) {
+    badge.textContent = String(pending.length);
+    badge.hidden = pending.length === 0;
+    badge.title = `判断待ち ${pending.length}件`;
+  }
+}
+
+/* ---------- いまの状況（SNSタブ上部） ---------- */
+function renderStatusStrip(employees) {
+  const ul = $('#status-strip');
+  if (!ul) return;
+  const rows = [];
+  for (const p of LEADERS) {
+    if (p.slug === 'retsu') continue;
+    const row = findLeaderRow(p.slug);
+    rows.push({
+      slug: '', name: p.name, role: p.role, avatar: p.avatar,
+      status: row ? knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))) : null,
+      doing: row ? String(pick(row, EMPLOYEE_FIELDS.doing) ?? '').trim() : '',
+      waiting: row ? String(pick(row, EMPLOYEE_FIELDS.waiting) ?? '').trim() : '',
+    });
+  }
+  for (const e of employees) {
+    rows.push({
+      slug: e.slug, name: e.name, role: e.role, avatar: e.avatar,
+      status: e.hasRow ? e.status : null,
+      doing: String(e.doing || '').trim(),
+      waiting: String(e.waiting ?? '').trim(),
+    });
+  }
+  const counts = {};
+  ul.replaceChildren(...rows.map((r) => {
+    const li = document.createElement('li');
+    li.className = 'status-row';
+    if (r.status) { li.dataset.status = r.status; counts[r.status] = (counts[r.status] || 0) + 1; }
+    if (r.slug) li.dataset.slug = r.slug;
+    const av = makeAvatar(r.avatar, r.name);
+    const name = document.createElement('span');
+    name.className = 'status-name';
+    name.textContent = r.name;
+    name.title = r.role || '';
+    const pill = document.createElement('span');
+    pill.className = 'status-pill status-mini';
+    pill.textContent = r.status ? STATUS_LABELS[r.status] : '情報なし';
+    const task = document.createElement('span');
+    task.className = 'status-task';
+    const waitName = r.waiting ? displayName(r.waiting) : '';
+    let text = r.doing;
+    if (r.status === 'waiting' && waitName) text = text ? `${text}（${waitName}待ち）` : `${waitName}待ち`;
+    task.textContent = text || '—';
+    task.classList.toggle('is-empty', !text);
+    task.title = text;
+    li.append(av, name, pill, task);
+    return li;
+  }));
+  const sum = $('#status-summary');
+  if (sum) sum.textContent = Object.keys(STATUS_LABELS).filter((k) => counts[k])
+    .map((k) => `${STATUS_LABELS[k]} ${counts[k]}`).join(' / ');
+}
+
+/* アイコンクリックでメンションを入力欄へ（社長室タブ表示中は社長室の入力欄へ） */
 function insertMention(name) {
-  const tabBtn = document.querySelector('.tabs button[data-tab="sns"]');
-  if (tabBtn) tabBtn.click();
-  const ta = $('#sns-input');
+  let ta;
+  if (state.currentTab === 'room' && $('#room-input')) {
+    ta = $('#room-input');
+  } else {
+    const tabBtn = document.querySelector('.tabs button[data-tab="sns"]');
+    if (tabBtn) tabBtn.click();
+    ta = $('#sns-input');
+  }
   if (!ta) return;
   const ins = `@${name} `;
   if (document.activeElement === ta && typeof ta.selectionStart === 'number') {
@@ -813,47 +1150,161 @@ function setupMentions() {
   }, true);
 }
 
+/* ---------- 投稿フォーム（社内SNS・社長室） ---------- */
+const COMPOSERS = {
+  sns: {
+    input: '#sns-input', send: '#sns-send', error: '#sns-error', ctx: '#reply-context',
+    file: '#sns-file', attach: '#sns-attach', files: '#sns-files',
+    prefix: '', replyTo: null, pending: [],
+  },
+  room: {
+    input: '#room-input', send: '#room-send', error: '#room-error', ctx: '#room-reply-context',
+    file: '#room-file', attach: '#room-attach', files: '#room-files',
+    prefix: ROOM_POST_MARKER, replyTo: null, pending: [],
+  },
+};
+
 /* 社長（れつ）の投稿・返信 */
-function setReplyTo(ev, actorName) {
-  const ctx = $('#reply-context');
+function setReplyTo(ev, actorName, which = 'sns') {
+  const c = COMPOSERS[which] || COMPOSERS.sns;
+  const ctx = $(c.ctx);
   if (!ev) {
-    state.replyTo = null;
+    c.replyTo = null;
     if (ctx) { ctx.hidden = true; ctx.textContent = ''; }
     return;
   }
-  state.replyTo = eventKey(ev);
+  c.replyTo = eventKey(ev);
   if (ctx) {
-    const m = pick(ev, EVENT_FIELDS.message);
-    const excerpt = typeof m === 'string' ? m.replace(/^【[^】]{1,12}】\s*/, '').slice(0, 40) : '';
+    const excerpt = parseEvent(ev).body.slice(0, 40);
     ctx.textContent = `${actorName || ''}への返信中：「${excerpt}…」（クリックで解除）`;
     ctx.hidden = false;
   }
-  const ta = $('#sns-input');
+  const ta = $(c.input);
   if (ta) ta.focus();
 }
 
-function setupCompose() {
-  const btn = $('#sns-send');
-  const ta = $('#sns-input');
-  const ctx = $('#reply-context');
-  if (!btn || !ta) return;
-  if (ctx) ctx.addEventListener('click', () => setReplyTo(null));
-  btn.addEventListener('click', async () => {
-    const text = ta.value.trim();
-    if (!text) return;
-    const payload = { employee_id: 'retsu', kind: 'message', text };
-    if (state.replyTo) payload.parent_id = Number(state.replyTo);
+function showComposeError(c, msg, detail) {
+  const errEl = $(c.error);
+  if (!errEl) return;
+  errEl.textContent = msg || '';
+  errEl.title = detail || '';
+  errEl.hidden = !msg;
+  if (detail) console.warn('[compose]', detail);
+}
+
+function renderPendingFiles(c) {
+  const box = $(c.files);
+  if (!box) return;
+  box.replaceChildren(...c.pending.map((item, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'att-pending';
+    const label = document.createElement('span');
+    label.textContent = `📎 ${item.file.name}`;
+    label.title = item.file.name;
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.textContent = '✕';
+    rm.setAttribute('aria-label', `${item.file.name} を外す`);
+    rm.addEventListener('click', () => { c.pending.splice(i, 1); renderPendingFiles(c); });
+    chip.append(label, rm);
+    return chip;
+  }));
+  box.hidden = c.pending.length === 0;
+}
+
+/** 保存用のファイル名（英数字のみ）。元の名前は URL の # 以降に残し、表示に使う */
+async function uploadAttachment(file) {
+  const extMatch = file.name.match(/\.[A-Za-z0-9]{1,8}$/);
+  const ext = extMatch ? extMatch[0].toLowerCase() : '';
+  let base = file.name.slice(0, file.name.length - ext.length).normalize('NFKC')
+    .replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[_.-]+|[_.-]+$/g, '').slice(0, 60);
+  if (!/[A-Za-z0-9]/.test(base)) base = 'file';
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const safeName = `${base}${ext}`;
+  const path = `${ym}/${id}-${safeName}`;
+  const { error } = await sb.storage.from(ATTACH_BUCKET).upload(path, file, {
+    cacheControl: '3600', upsert: false, contentType: file.type || undefined,
+  });
+  if (error) throw error;
+  const { data } = sb.storage.from(ATTACH_BUCKET).getPublicUrl(path);
+  let url = data.publicUrl;
+  if (safeName !== file.name) url += `#${encodeURIComponent(file.name)}`;
+  return url;
+}
+
+async function submitComposer(c) {
+  const ta = $(c.input);
+  const btn = $(c.send);
+  if (!ta || !btn || btn.disabled) return;
+  const text = ta.value.trim();
+  if (!text && !c.pending.length) return;
+  const label = btn.textContent;
+  btn.disabled = true;
+  showComposeError(c, '');
+  try {
+    // 1) 添付をアップロード（成功した分は覚えておき、投稿だけ失敗しても再送で二重アップロードしない）
+    for (const item of c.pending) {
+      if (item.url) continue;
+      btn.textContent = 'ファイル送信中…';
+      try {
+        item.url = await uploadAttachment(item.file);
+      } catch (e) {
+        showComposeError(c, `「${item.file.name}」を送れませんでした。もう一度お試しください。続く場合はうららに伝えてください。`, e && e.message);
+        return;
+      }
+    }
+    // 2) 本文の末尾に「📎 <URL>」行を足して投稿
+    btn.textContent = '投稿中…';
+    const lines = c.pending.map((item) => `📎 ${item.url}`);
+    let body = text;
+    if (lines.length) body = (body ? `${body}\n` : '') + lines.join('\n');
+    body = c.prefix + body;
+    const payload = { employee_id: 'retsu', kind: 'message', text: body };
+    if (c.replyTo) payload.parent_id = Number(c.replyTo);
     const { error } = await sb.from(EVENTS_TABLE).insert(payload);
-    const errEl = $('#sns-error');
     if (error) {
-      errEl.textContent = `投稿できませんでした。設定SQL（supabase-owner-actions-2.sql）の実行後に使えます。（${error.message}）`;
-      errEl.hidden = false;
+      showComposeError(c, '投稿できませんでした。時間をおいてもう一度お試しください。続く場合はうららに伝えてください。', error.message);
       return;
     }
-    errEl.hidden = true;
     ta.value = '';
-    setReplyTo(null);
-  });
+    c.pending = [];
+    renderPendingFiles(c);
+    setReplyTo(null, '', c === COMPOSERS.room ? 'room' : 'sns');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+function setupComposer(c, which) {
+  const btn = $(c.send);
+  const ta = $(c.input);
+  if (!btn || !ta) return;
+  const ctx = $(c.ctx);
+  if (ctx) ctx.addEventListener('click', () => setReplyTo(null, '', which));
+  btn.addEventListener('click', () => submitComposer(c));
+  const fileInput = $(c.file);
+  const attachBtn = $(c.attach);
+  if (fileInput && attachBtn) {
+    attachBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const tooBig = [];
+      for (const f of fileInput.files) {
+        if (f.size > ATTACH_MAX_BYTES) tooBig.push(f.name);
+        else c.pending.push({ file: f, url: null });
+      }
+      fileInput.value = '';
+      renderPendingFiles(c);
+      showComposeError(c, tooBig.length ? `大きすぎて添付できません（50MBまで）：${tooBig.join('、')}` : '');
+    });
+  }
+}
+
+function setupCompose() {
+  setupComposer(COMPOSERS.sns, 'sns');
+  setupComposer(COMPOSERS.room, 'room');
 }
 
 function setupTabs() {
@@ -862,10 +1313,14 @@ function setupTabs() {
   let current = 'office';
   try { current = localStorage.getItem('office-tab') || 'office'; } catch (e) { /* noop */ }
   const apply = () => {
-    $('#view-office').hidden = current !== 'office';
-    $('#view-sns').hidden = current !== 'sns';
-    const mv = $('#view-meetings');
-    if (mv) mv.hidden = current !== 'meetings';
+    const names = [...tabs.querySelectorAll('button[data-tab]')].map((b) => b.dataset.tab);
+    if (!names.includes(current)) current = 'office';
+    // 各タブの表示領域は id="view-<タブ名>"（office / room / sns / meetings）
+    for (const n of names) {
+      const v = $(`#view-${n}`);
+      if (v) v.hidden = n !== current;
+    }
+    state.currentTab = current;
     for (const b of tabs.querySelectorAll('button')) b.classList.toggle('active', b.dataset.tab === current);
     try { localStorage.setItem('office-tab', current); } catch (e) { /* noop */ }
   };
@@ -916,10 +1371,13 @@ function setupTimelineFilter() {
 /* ---------- データ取得 ---------- */
 let sb = null;
 
-function showDataError(msg) {
+/** 画面には分かりやすい文だけを出し、技術的な詳細はコンソールとツールチップに回す */
+function showDataError(msg, detail) {
   const el = $('#data-error');
   el.textContent = msg || '';
+  el.title = detail || '';
   el.hidden = !msg;
+  if (detail) console.warn('[data]', detail);
 }
 
 async function loadAll() {
@@ -950,7 +1408,7 @@ async function loadAll() {
     state.eventIds = new Set(state.events.map(eventKey));
   }
 
-  showDataError(errors.length ? `データ取得エラー（RLSポリシー・テーブル名を確認してください）: ${errors.join(' / ')}` : '');
+  showDataError(errors.length ? '一部のデータを読み込めませんでした。時間をおいて再読み込みしてください。続く場合はうららに伝えてください。' : '', errors.join(' / '));
   renderEmployees();
   renderTimeline();
   loadCredits();
@@ -1018,7 +1476,7 @@ function subscribe() {
       if (status === 'SUBSCRIBED') {
         setRtStatus('live');
         // 再接続時は切断中の取りこぼしを埋めるため1回だけ再取得（定期ポーリングではない）
-        if (hasConnected) loadAll().catch((e) => showDataError(e.message));
+        if (hasConnected) loadAll().catch((e) => showDataError('データを読み込み直せませんでした。再読み込みしてください。', e.message));
         hasConnected = true;
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         setRtStatus('error');
@@ -1061,7 +1519,7 @@ async function enterOffice(session) {
   try {
     await loadAll();
   } catch (e) {
-    showDataError(`データ取得に失敗しました: ${e.message}`);
+    showDataError('データを読み込めませんでした。時間をおいて再読み込みしてください。', e.message);
   }
   subscribe();
 }
