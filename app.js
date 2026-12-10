@@ -656,16 +656,16 @@ function eventTime(ev) {
   return Number.isNaN(t) ? 0 : t;
 }
 
-/* ---------- 社長室マーカー・添付の解析 ---------- */
+/* ---------- 社長あてマーカー・添付の解析 ---------- */
 /*
- * 社長室の投稿は kind='message' で、text の先頭にマーカーを付ける（新規カラムなし）。
- *   ROOM_MARKERS     … 社長室の投稿（先頭要素が投稿時に自動で付く値）
- *   DECISION_MARKERS … 判断が必要な報告（これが付いた投稿も社長室に表示される）
+ * v3 で社長室タブは廃止し、社内SNSに一本化した。
+ *   ROOM_MARKERS     … 旧・社長室の投稿に付いていたマーカー。既存投稿のために読み取りだけ残す
+ *                      （表示時に取り除き、社内SNSのフィードに通常投稿として出す。新規投稿には付けない）
+ *   DECISION_MARKERS … 判断が必要な報告。社内SNSタブ上部の「判断待ち」に固定され、れつが返信すると外れる
  * 表示時はマーカーを取り除く。マーカーを変える場合はここだけ直せばよい（配列に足せば旧表記も読める）。
  */
 const ROOM_MARKERS = ['【社長室】'];
 const DECISION_MARKERS = ['【判断待ち】', '【要判断】'];
-const ROOM_POST_MARKER = ROOM_MARKERS[0];
 
 /* 添付：text 末尾の「📎 <URL>」行 */
 const ATTACH_BUCKET = 'deliverables';
@@ -696,7 +696,7 @@ function parseAttachment(url) {
   return { url, name, kind };
 }
 
-/** 投稿本文を解析：社長室/判断マーカー・【タグ】・📎添付を取り出し、表示用の本文を返す */
+/** 投稿本文を解析：社長あて/判断マーカー・【タグ】・📎添付を取り出し、表示用の本文を返す */
 const parsedCache = new WeakMap();
 function parseEvent(ev) {
   if (ev && typeof ev === 'object' && parsedCache.has(ev)) return parsedCache.get(ev);
@@ -831,8 +831,6 @@ function renderAttachments(list) {
 
 /**
  * 1件の投稿を描画する。
- * opts.composer … 返信ボタンの宛先フォーム（'sns' | 'room'）
- * opts.inRoom   … 社長室タブでの表示（「社長室」チップを出さない）
  * opts.decisionState … 'pending' | 'done'（判断待ちの表示）
  */
 function renderEventItem(ev, isNew, opts = {}) {
@@ -876,12 +874,6 @@ function renderEventItem(ev, isNew, opts = {}) {
       meta.appendChild(t);
     }
   }
-  if (parsed.room && !opts.inRoom) {
-    const rc = document.createElement('span');
-    rc.className = 'tl-chip room-chip';
-    rc.textContent = parsed.decision ? '社長室・判断' : '社長室';
-    meta.appendChild(rc);
-  }
   if (opts.decisionState) {
     const dc = document.createElement('span');
     dc.className = 'tl-chip decision-chip';
@@ -908,7 +900,7 @@ function renderEventItem(ev, isNew, opts = {}) {
     rb.type = 'button';
     rb.className = 'tl-reply-btn';
     rb.textContent = '返信';
-    rb.addEventListener('click', () => setReplyTo(ev, actorName, opts.composer || 'sns'));
+    rb.addEventListener('click', () => setReplyTo(ev, actorName));
     meta.appendChild(rb);
   }
   const target = pick(ev, EVENT_FIELDS.target);
@@ -965,21 +957,21 @@ function renderTimeline(newKeys = new Set()) {
   $('#timeline-empty').hidden = visible.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
   renderMeetings();
-  renderRoom(newKeys);
+  renderPending(newKeys);
 }
 
-/* ---------- 社長室タブ ---------- */
+/* ---------- 判断待ち（社内SNSタブ上部・入力窓の下） ---------- */
 function isFromRetsu(ev) {
   const p = findPerson(pick(ev, EVENT_FIELDS.actor));
   return !!p && p.slug === 'retsu';
 }
 
 /**
- * 社長室スレッドを組み立てる。
- * 投稿から親をたどり、いちばん上にある社長室マーカー付き投稿をスレッドの起点とする
+ * 社長あてスレッドを組み立てる。
+ * 投稿から親をたどり、いちばん上にある社長あてマーカー（旧【社長室】／【判断待ち】等）付き投稿を起点とする
  * （起点への返信はマーカーが無くてもスレッドに含める）。
  */
-function buildRoomThreads() {
+function buildDecisionThreads() {
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
   const parentOf = (ev) => {
     const pid = pick(ev, EVENT_FIELDS.parent);
@@ -1009,56 +1001,39 @@ function buildRoomThreads() {
     // 判断待ち：判断マーカー付きの投稿のあと、社長（れつ）の返信がまだ無いもの
     // （時刻順に見て、最後の社長返信より後に判断依頼が残っていれば判断待ち）
     let pendingAt = null;
-    let hadDecision = false;
     for (const e of sorted) {
       if (isFromRetsu(e)) pendingAt = null;
-      else if (parseEvent(e).decision) {
-        hadDecision = true;
-        if (pendingAt === null) pendingAt = eventTime(e) || 1;
-      }
+      else if (parseEvent(e).decision && pendingAt === null) pendingAt = eventTime(e) || 1;
     }
-    const pending = pendingAt !== null;
-    const latest = sorted.reduce((a, e) => Math.max(a, eventTime(e)), 0);
-    list.push({ root: t.root, replies, pending, hadDecision, pendingAt, latest });
+    list.push({ root: t.root, replies, pending: pendingAt !== null, pendingAt });
   }
   return list;
 }
 
-function renderRoomThread(t, newKeys) {
+function renderPendingThread(t, newKeys) {
   const items = [];
-  const rootLi = renderEventItem(t.root, newKeys.has(eventKey(t.root)), {
-    composer: 'room', inRoom: true,
-    decisionState: t.hadDecision ? (t.pending ? 'pending' : 'done') : undefined,
-  });
+  const rootLi = renderEventItem(t.root, newKeys.has(eventKey(t.root)), { decisionState: 'pending' });
   rootLi.classList.add('thread-root');
   items.push(rootLi);
   for (const r of t.replies) {
-    const li = renderEventItem(r, newKeys.has(eventKey(r)), { composer: 'room', inRoom: true });
+    const li = renderEventItem(r, newKeys.has(eventKey(r)));
     li.classList.add('reply');
     items.push(li);
   }
   return items;
 }
 
-function renderRoom(newKeys = new Set()) {
-  const list = $('#room-list');
-  if (!list) return;
-  const threads = buildRoomThreads();
-  const pending = threads.filter((t) => t.pending).sort((a, b) => b.pendingAt - a.pendingAt);
-  const rest = threads.filter((t) => !t.pending).sort((a, b) => b.latest - a.latest);
+function renderPending(newKeys = new Set()) {
+  const pending = buildDecisionThreads().filter((t) => t.pending).sort((a, b) => b.pendingAt - a.pendingAt);
 
-  const pendingList = $('#room-pending');
-  const pendingBox = $('#room-pending-box');
-  if (pendingList) pendingList.replaceChildren(...pending.flatMap((t) => renderRoomThread(t, newKeys)));
-  if (pendingBox) pendingBox.hidden = pending.length === 0;
-  const pc = $('#room-pending-count');
+  const list = $('#pending-list');
+  if (list) list.replaceChildren(...pending.flatMap((t) => renderPendingThread(t, newKeys)));
+  const box = $('#pending-box');
+  if (box) box.hidden = pending.length === 0;
+  const pc = $('#pending-count');
   if (pc) pc.textContent = `${pending.length}件`;
 
-  list.replaceChildren(...rest.flatMap((t) => renderRoomThread(t, newKeys)));
-  const empty = $('#room-empty');
-  if (empty) empty.hidden = threads.length > 0;
-
-  const badge = $('#room-badge');
+  const badge = $('#sns-badge');
   if (badge) {
     badge.textContent = String(pending.length);
     badge.hidden = pending.length === 0;
@@ -1095,11 +1070,16 @@ function renderStatusStrip(employees) {
     li.className = 'status-row';
     if (r.status) { li.dataset.status = r.status; counts[r.status] = (counts[r.status] || 0) + 1; }
     if (r.slug) li.dataset.slug = r.slug;
+    // アイコンと名前はクリックで社長用入力窓に「@名前 」を挿入（setupMentions の data-mention で処理）
     const av = makeAvatar(r.avatar, r.name);
-    const name = document.createElement('span');
+    av.dataset.mention = r.name;
+    av.title = `${r.name} にメンション`;
+    const name = document.createElement('button');
+    name.type = 'button';
     name.className = 'status-name';
+    name.dataset.mention = r.name;
     name.textContent = r.name;
-    name.title = r.role || '';
+    name.title = `${r.role ? `${r.role}・` : ''}クリックで ${r.name} にメンション`;
     const pill = document.createElement('span');
     pill.className = 'status-pill status-mini';
     pill.textContent = r.status ? STATUS_LABELS[r.status] : '情報なし';
@@ -1119,54 +1099,50 @@ function renderStatusStrip(employees) {
     .map((k) => `${STATUS_LABELS[k]} ${counts[k]}`).join(' / ');
 }
 
-/* アイコンクリックでメンションを入力欄へ（社長室タブ表示中は社長室の入力欄へ） */
+/* アイコン・名前クリックでメンションを社長用入力窓（社内SNSタブ最上部）へ */
 function insertMention(name) {
-  let ta;
-  if (state.currentTab === 'room' && $('#room-input')) {
-    ta = $('#room-input');
-  } else {
+  if (state.currentTab !== 'sns') {
     const tabBtn = document.querySelector('.tabs button[data-tab="sns"]');
     if (tabBtn) tabBtn.click();
-    ta = $('#sns-input');
   }
+  const ta = $('#sns-input');
   if (!ta) return;
-  const ins = `@${name} `;
-  if (document.activeElement === ta && typeof ta.selectionStart === 'number') {
-    const s = ta.selectionStart;
-    ta.value = ta.value.slice(0, s) + ins + ta.value.slice(ta.selectionEnd);
-    ta.selectionStart = ta.selectionEnd = s + ins.length;
+  const mention = `@${name}`;
+  const trimmed = ta.value.replace(/\s+$/, '');
+  // 末尾に同じメンションが既にあれば二重に入れない
+  const already = trimmed === mention || trimmed.endsWith(` ${mention}`) || trimmed.endsWith(`\n${mention}`)
+    || trimmed.endsWith(`　${mention}`);
+  if (already) {
+    ta.value = `${trimmed} `;
   } else {
-    ta.value += (ta.value && !/\s$/.test(ta.value) ? ' ' : '') + ins;
+    ta.value = ta.value + (ta.value && !/\s$/.test(ta.value) ? ' ' : '') + `${mention} `;
   }
   ta.focus();
+  ta.selectionStart = ta.selectionEnd = ta.value.length;
 }
 function setupMentions() {
   document.addEventListener('click', (ev) => {
-    const av = ev.target.closest('.avatar[data-mention]');
-    if (!av) return;
+    const el = ev.target.closest('.avatar[data-mention], .status-name[data-mention]');
+    if (!el) return;
     ev.preventDefault();
-    ev.stopPropagation();
-    insertMention(av.dataset.mention);
+    ev.stopPropagation(); // 行クリックの詳細モーダルは開かない（作業内容部分のクリックでは従来どおり開く）
+    insertMention(el.dataset.mention);
   }, true);
 }
 
-/* ---------- 投稿フォーム（社内SNS・社長室） ---------- */
+/* ---------- 投稿フォーム（社長用入力窓：社内SNSタブ最上部） ---------- */
+/* 投稿は employee_id='retsu'、kind='message'、マーカーなし */
 const COMPOSERS = {
   sns: {
     input: '#sns-input', send: '#sns-send', error: '#sns-error', ctx: '#reply-context',
     file: '#sns-file', attach: '#sns-attach', files: '#sns-files',
-    prefix: '', replyTo: null, pending: [],
-  },
-  room: {
-    input: '#room-input', send: '#room-send', error: '#room-error', ctx: '#room-reply-context',
-    file: '#room-file', attach: '#room-attach', files: '#room-files',
-    prefix: ROOM_POST_MARKER, replyTo: null, pending: [],
+    replyTo: null, pending: [],
   },
 };
 
 /* 社長（れつ）の投稿・返信 */
-function setReplyTo(ev, actorName, which = 'sns') {
-  const c = COMPOSERS[which] || COMPOSERS.sns;
+function setReplyTo(ev, actorName) {
+  const c = COMPOSERS.sns;
   const ctx = $(c.ctx);
   if (!ev) {
     c.replyTo = null;
@@ -1260,7 +1236,6 @@ async function submitComposer(c) {
     const lines = c.pending.map((item) => `📎 ${item.url}`);
     let body = text;
     if (lines.length) body = (body ? `${body}\n` : '') + lines.join('\n');
-    body = c.prefix + body;
     const payload = { employee_id: 'retsu', kind: 'message', text: body };
     if (c.replyTo) payload.parent_id = Number(c.replyTo);
     const { error } = await sb.from(EVENTS_TABLE).insert(payload);
@@ -1271,19 +1246,19 @@ async function submitComposer(c) {
     ta.value = '';
     c.pending = [];
     renderPendingFiles(c);
-    setReplyTo(null, '', c === COMPOSERS.room ? 'room' : 'sns');
+    setReplyTo(null, '');
   } finally {
     btn.disabled = false;
     btn.textContent = label;
   }
 }
 
-function setupComposer(c, which) {
+function setupComposer(c) {
   const btn = $(c.send);
   const ta = $(c.input);
   if (!btn || !ta) return;
   const ctx = $(c.ctx);
-  if (ctx) ctx.addEventListener('click', () => setReplyTo(null, '', which));
+  if (ctx) ctx.addEventListener('click', () => setReplyTo(null, ''));
   btn.addEventListener('click', () => submitComposer(c));
   const fileInput = $(c.file);
   const attachBtn = $(c.attach);
@@ -1303,8 +1278,7 @@ function setupComposer(c, which) {
 }
 
 function setupCompose() {
-  setupComposer(COMPOSERS.sns, 'sns');
-  setupComposer(COMPOSERS.room, 'room');
+  setupComposer(COMPOSERS.sns);
 }
 
 function setupTabs() {
@@ -1312,10 +1286,11 @@ function setupTabs() {
   if (!tabs) return;
   let current = 'office';
   try { current = localStorage.getItem('office-tab') || 'office'; } catch (e) { /* noop */ }
+  if (current === 'room') current = 'sns'; // 旧・社長室タブを開いていた人は社内SNSへ
   const apply = () => {
     const names = [...tabs.querySelectorAll('button[data-tab]')].map((b) => b.dataset.tab);
     if (!names.includes(current)) current = 'office';
-    // 各タブの表示領域は id="view-<タブ名>"（office / room / sns / meetings）
+    // 各タブの表示領域は id="view-<タブ名>"（office / sns / meetings）
     for (const n of names) {
       const v = $(`#view-${n}`);
       if (v) v.hidden = n !== current;
