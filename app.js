@@ -1154,6 +1154,7 @@ async function submitChat() {
   if (!text) return;
   btn.disabled = true;
   if (err) err.hidden = true;
+  const mark = voiceSendMark(input); // 送信を押した時点までの音声認識結果は「送信済み」として扱う（event 395）
   try {
     let payload;
     if (state.chatSelected) {
@@ -1164,7 +1165,7 @@ async function submitChat() {
     }
     const { data, error } = await sb.from(EVENTS_TABLE).insert(payload).select('id').single();
     if (error) throw error;
-    input.value = '';
+    clearSentInput(input, text, mark);
     if (!state.chatSelected && data && data.id) state.chatSelected = String(data.id);
     await loadAll();
   } catch (e) {
@@ -1179,6 +1180,7 @@ function setupChat() {
   const form = $('#chat-composer');
   if (!form) return;
   form.addEventListener('submit', (ev) => { ev.preventDefault(); submitChat(); });
+  enhanceComposerInput($('#chat-input'));
   const sel = $('#chat-recipient');
   if (sel) sel.addEventListener('change', () => {
     state.chatRecipient = sel.value;
@@ -1711,6 +1713,7 @@ async function submitComposer(c) {
   const label = btn.textContent;
   btn.disabled = true;
   showComposeError(c, '');
+  const mark = voiceSendMark(ta); // event 395
   try {
     // 1) 添付をアップロード（成功した分は覚えておき、投稿だけ失敗しても再送で二重アップロードしない）
     for (const item of c.pending) {
@@ -1735,7 +1738,7 @@ async function submitComposer(c) {
       showComposeError(c, '投稿できませんでした。時間をおいてもう一度お試しください。続く場合はうららに伝えてください。', error.message);
       return;
     }
-    ta.value = '';
+    clearSentInput(ta, text, mark);
     c.pending = [];
     renderPendingFiles(c);
     setReplyTo(null, '');
@@ -1749,6 +1752,7 @@ function setupComposer(c) {
   const btn = $(c.send);
   const ta = $(c.input);
   if (!btn || !ta) return;
+  enhanceComposerInput(ta);
   const ctx = $(c.ctx);
   if (ctx) ctx.addEventListener('click', () => setReplyTo(null, ''));
   btn.addEventListener('click', () => submitComposer(c));
@@ -2186,7 +2190,8 @@ function pjComposer(slug, rootKey, placeholder) {
   ta.placeholder = placeholder;
   ta.id = `pj-input-${draftKey}`;
   ta.value = state.pjDrafts[draftKey] || '';
-  ta.addEventListener('input', () => { state.pjDrafts[draftKey] = ta.value; });
+  ta.addEventListener('input', () => { if (ta.value) state.pjDrafts[draftKey] = ta.value; else delete state.pjDrafts[draftKey]; });
+  enhanceComposerInput(ta);
   const mic = document.createElement('button');
   mic.type = 'button';
   mic.className = 'mic-btn icon-btn';
@@ -2206,11 +2211,16 @@ function pjComposer(slug, rootKey, placeholder) {
     if (!text || send.disabled) return;
     send.disabled = true;
     err.hidden = true;
+    const mark = voiceSendMark(ta); // event 395
     try {
       const id = await postProjectMessage(slug, rootKey, text);
+      // event 395: 再描画に頼らず、この入力欄自体を空にする（Safari/iPhone はボタンを押してもフォーカスが入力欄に残るため、
+      // 「入力中は再描画しない」ガードで欄が作り直されず、送信済みの文が残っていた）
+      clearSentInput(ta, text, mark);
       delete state.pjDrafts[draftKey];
       if (!rootKey && id) state.pjOpenThread = String(id);
       await loadAll();
+      renderProjects({ keepFocus: true }); // 入力欄にフォーカスが残っていても一覧を更新する（録音中は従来どおり保留）
     } catch (e) {
       err.textContent = '送信できませんでした。時間をおいてもう一度お試しください。';
       err.hidden = false;
@@ -2226,14 +2236,20 @@ function pjComposer(slug, rootKey, placeholder) {
   setupVoiceButton(mic);
   return wrap;
 }
-function renderProjects() {
+function renderProjects(opts = {}) {
   const box = $('#project-list');
   if (!box) return;
-  // 入力中は再描画でフォーカス・下書きを壊さない
+  // 入力中は再描画でフォーカス・下書きを壊さない（keepFocus のときは作り直したあと同じ入力欄へフォーカスを戻す）
   const active = document.activeElement;
-  if (active && box.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) return;
+  const typing = !!(active && box.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT'));
   // 音声入力中も再描画しない（録音中のマイクボタンと入力欄を作り直すと、録音が宙に浮いて文字が消える）
-  if (activeVoice && box.contains(activeVoice.btn)) return;
+  if ((typing && !opts.keepFocus) || (activeVoice && box.contains(activeVoice.btn))) {
+    state.pjRenderDeferred = true; // 入力欄から離れた・録音を止めたときに描き直す（event 395）
+    return;
+  }
+  state.pjRenderDeferred = false;
+  const refocusId = typing ? active.id : '';
+  const sel = typing ? { a: active.selectionStart, b: active.selectionEnd, top: active.scrollTop } : null;
   const employees = buildEmployees();
   const pjThreads = buildPjThreads();
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
@@ -2348,7 +2364,33 @@ function renderProjects() {
     return card;
   });
   box.replaceChildren(...cards);
+  if (refocusId) {
+    const again = document.getElementById(refocusId);
+    if (again) {
+      try { again.focus({ preventScroll: true }); } catch (e) { again.focus(); }
+      try {
+        const len = again.value.length;
+        again.setSelectionRange(Math.min(sel.a ?? len, len), Math.min(sel.b ?? len, len));
+        again.scrollTop = sel.top;
+      } catch (e) { /* 選択位置を戻せない要素 */ }
+    }
+  }
 }
+// 保留していたプロジェクト一覧の再描画を、入力欄から離れた・録音を止めたときに行う（event 395）
+// keepFocus=true：録音停止直後など、入力欄にフォーカスがあっても描き直す（フォーカス・カーソル位置は戻す）
+function flushDeferredProjects(keepFocus) {
+  if (!state.pjRenderDeferred) return;
+  setTimeout(() => {
+    if (!state.pjRenderDeferred) return;
+    const a = document.activeElement;
+    if (keepFocus && a && a.tagName === 'TEXTAREA' && a._composing) return; // 日本語の変換中は壊さない
+    renderProjects({ keepFocus: !!keepFocus });
+  }, 0);
+}
+document.addEventListener('focusout', (ev) => {
+  const box = document.getElementById('project-list');
+  if (box && ev.target && box.contains(ev.target)) flushDeferredProjects();
+});
 
 /* ---------- 音声入力（Web Speech API、ブラウザ標準機能のみ） ----------
  * event 384: 無音・一時エラー・ブラウザ都合で認識が終わっても、ユーザーが止めるまで自動で再開する。
@@ -2374,6 +2416,221 @@ const VOICE_ERROR_TEXT = {
 const VOICE_MAX_QUICK_FAILS = 6;      // 何も認識できないまま短時間で終わる失敗がこれだけ続いたら止める
 const VOICE_SILENCE_STOP_MS = 90000;  // 認識結果が一度も来ないまま、これだけ経ったら止める（席を外したとき用）
 let activeVoice = null;               // 同時に動かすのは1つだけ（Chrome は2つ目を開始すると1つ目を中断する）
+const voiceCtl = new Map();           // 入力欄の id → その欄のマイクの制御（送信後のリセット用、event 395）
+
+/* ---------- 入力欄の補助（event 395）----------
+ * 1) 末尾への自動追従：音声の追記・末尾での手入力のたびに末尾までスクロールする。
+ *    ユーザーが自分で上へスクロールして読んでいる間は追従しない（末尾付近へ戻すと追従を再開）。
+ *    長くなったら入力欄の高さを一定まで自動で伸ばす（画面の40%・最大260px。それ以上は欄の中でスクロール）。
+ * 2) 送信後の書き戻し防止：送信成功時に欄を空にし、その欄の音声入力の土台もリセットする。
+ *    さらに数秒間、送信済みの文が（音声認識の遅れて届く結果・日本語入力の確定・OSの音声入力などで）
+ *    欄へ戻ってきたら取り除く。 */
+const SENT_GUARD_MS = 6000;
+const FOLLOW_SLACK_PX = 24;
+function composerMaxHeight() {
+  // スマホでキーボードが出ている間は見えている領域（visualViewport）を基準にする
+  const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+  return Math.min(Math.round(vh * 0.4), 260);
+}
+function fitComposerHeight(ta) {
+  if (!ta || !ta.isConnected) return;
+  const prevTop = ta.scrollTop;
+  if (!ta.value) { ta.style.height = ''; return; }
+  ta.style.height = '';
+  const cs = getComputedStyle(ta);
+  const px = (k) => parseFloat(cs[k]) || 0;
+  const border = px('borderTopWidth') + px('borderBottomWidth');
+  const pad = px('paddingTop') + px('paddingBottom');
+  const baseOuter = ta.offsetHeight;            // CSS どおりの高さ（枠線込み）
+  const contentOuter = ta.scrollHeight + border; // 中身すべてを見せる高さ（枠線込み）
+  if (contentOuter > baseOuter + 1) {
+    const outer = Math.min(contentOuter, Math.max(baseOuter, composerMaxHeight()));
+    ta.style.height = `${cs.boxSizing === 'border-box' ? outer : outer - border - pad}px`;
+  }
+  ta.scrollTop = prevTop;
+}
+function scrollComposerToEnd(ta) {
+  if (!ta) return;
+  ta.scrollTop = ta.scrollHeight;
+}
+// 欄の内容が変わったあとに呼ぶ。fromVoice=true は音声の追記（キャレット位置に関係なく末尾へ）
+function followComposer(ta, fromVoice) {
+  if (!ta || !ta.isConnected) return;
+  fitComposerHeight(ta);
+  if (ta._userScrolledUp) return; // 自分で上へスクロールして読んでいる最中は邪魔しない
+  const caretAtEnd = ta.selectionEnd === ta.value.length;
+  if (fromVoice || caretAtEnd) scrollComposerToEnd(ta);
+}
+function applySentGuard(ta) {
+  const g = ta && ta._sentGuard;
+  if (!g) return false;
+  if (Date.now() > g.until) { ta._sentGuard = null; return false; }
+  const v = ta.value;
+  const head = v.replace(/^\s+/, '');
+  let next = null;
+  if (g.text && head.startsWith(g.text)) next = head.slice(g.text.length).replace(/^\s+/, '');
+  else if (g.composingAtSend && v.trim() && g.text.endsWith(v.trim())) { next = ''; g.composingAtSend = false; }
+  if (next === null || next === v) return false;
+  ta.value = next;
+  ta.selectionStart = ta.selectionEnd = next.length;
+  return true;
+}
+function enhanceComposerInput(ta) {
+  if (!ta || ta.dataset.composerReady) return;
+  ta.dataset.composerReady = '1';
+  const gesture = () => { ta._gestureAt = Date.now(); };
+  for (const t of ['wheel', 'touchmove', 'pointerdown', 'keydown']) ta.addEventListener(t, gesture, { passive: true });
+  ta.addEventListener('scroll', () => {
+    const fromBottom = ta.scrollHeight - ta.scrollTop - ta.clientHeight;
+    if (fromBottom <= FOLLOW_SLACK_PX) ta._userScrolledUp = false;
+    else if (Date.now() - (ta._gestureAt || 0) < 1500) ta._userScrolledUp = true; // プログラムによるスクロールでは切り替えない
+  }, { passive: true });
+  ta.addEventListener('compositionstart', () => { ta._composing = true; });
+  ta.addEventListener('compositionend', () => {
+    ta._composing = false;
+    // 確定直後に value が反映されるブラウザ差を吸収するため、次のタスクで見る
+    setTimeout(() => { if (applySentGuard(ta)) ta.dispatchEvent(new Event('input', { bubbles: true })); }, 0);
+  });
+  ta.addEventListener('input', (ev) => {
+    if (!ev.isComposing && !ta._composing && applySentGuard(ta)) {
+      ta.dispatchEvent(new Event('input', { bubbles: true })); // 下書き保存などの他の処理にも反映
+      return;
+    }
+    followComposer(ta, !!ta._voiceWriting);
+  });
+  window.addEventListener('resize', () => fitComposerHeight(ta));
+}
+// 送信ボタンを押した時点の音声認識の位置を覚える
+function voiceSendMark(ta) {
+  const c = ta && voiceCtl.get(ta.id);
+  return c ? c.mark() : null;
+}
+// 送信成功時に呼ぶ。欄を空にし、音声入力（録音が続いていても）は空から再開させ、送信済みの文の書き戻しを防ぐ
+function clearSentInput(ta, sentText, mark) {
+  if (!ta) return;
+  const text = String(sentText || '').trim();
+  ta._sentGuard = text ? { text, until: Date.now() + SENT_GUARD_MS, composingAtSend: !!ta._composing } : null;
+  ta.value = '';
+  ta._userScrolledUp = false;
+  const c = voiceCtl.get(ta.id);
+  if (c) c.sent(mark);
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  fitComposerHeight(ta);
+}
+
+/* ---------- 録音中の波形（event 395）----------
+ * 右から左へ流れる棒グラフ。録音中だけ入力欄の近くに出し、停止で取り除く。
+ * - 実音量（real）：PC の Chrome/Edge で、マイク権限が既に「許可」のときだけ、音声認識の開始後に
+ *   getUserMedia＋AnalyserNode で音量を読む（音声は端末内で音量計算に使うだけ。保存・送信しない）。
+ *   取得できない・失敗したときは疑似に切り替える。
+ * - 疑似（pseudo）：iPhone/iPad・Mac の Safari・Android は、音声認識と同時にマイクを別取得すると
+ *   認識が止まる・権限確認が二重になるおそれがあるため、マイクを別取得しない。
+ *   音声認識のイベント（音を検知・発話開始/終了・認識結果の到着と文字数の増え方）から動きを作る。 */
+const VOICE_IS_MOBILE = /Android|Mobile|iP(hone|ad|od)/i.test(VOICE_UA);
+const VOICE_LEVEL_REAL_OK = !VOICE_WEBKIT_ONLY && !VOICE_IS_MOBILE
+  && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+  && !!(window.AudioContext || window.webkitAudioContext);
+let voiceLevelBlocked = false; // 実音量の取得で問題が出たら、このページでは以後疑似にする
+const WAVE_STEP_MS = 50;       // 1本ぶん流れる間隔
+const WAVE_BAR_PX = 4;         // 1本の幅＋間隔
+
+function createVoiceWave(ta) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'voice-wave';
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.dataset.mode = 'pseudo';
+  // チャット欄は入力欄・ボタンが横並びなので、その行の上に出す。それ以外は入力欄の直下
+  const row = ta.closest('.chat-input-row');
+  if (row) row.before(canvas); else ta.after(canvas);
+  const w = {
+    canvas, mode: 'pseudo', levels: [], raf: 0, lastPush: 0,
+    target: 0, speaking: false, sound: false, stopped: false,
+    stream: null, ctx: null, analyser: null, buf: null, realSince: 0,
+  };
+  const draw = (now) => {
+    if (w.stopped) return;
+    w.raf = requestAnimationFrame(draw);
+    const cssW = canvas.clientWidth || 300;
+    const cssH = canvas.clientHeight || 28;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+      canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
+    }
+    const n = Math.max(10, Math.floor(cssW / WAVE_BAR_PX));
+    if (!w.lastPush || now - w.lastPush >= WAVE_STEP_MS) {
+      w.lastPush = now;
+      w.levels.push(sampleLevel(w));
+      while (w.levels.length > n) w.levels.shift();
+    }
+    const g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, cssW, cssH);
+    const color = getComputedStyle(canvas).color || '#d33';
+    g.fillStyle = color;
+    const mid = cssH / 2;
+    g.globalAlpha = 0.25;
+    g.fillRect(0, mid - 0.5, cssW, 1);
+    g.globalAlpha = 1;
+    // 新しい値ほど右端。古い値は左へ流れて消える
+    for (let i = 0; i < w.levels.length; i++) {
+      const x = cssW - (w.levels.length - i) * WAVE_BAR_PX;
+      const h = Math.max(1.5, w.levels[i] * (cssH - 4));
+      g.fillRect(x, mid - h / 2, WAVE_BAR_PX - 1.5, h);
+    }
+  };
+  w.raf = requestAnimationFrame(draw);
+  return w;
+}
+function sampleLevel(w) {
+  if (w.mode === 'real' && w.analyser) {
+    w.analyser.getByteTimeDomainData(w.buf);
+    let sum = 0;
+    for (let i = 0; i < w.buf.length; i++) { const d = (w.buf[i] - 128) / 128; sum += d * d; }
+    const rms = Math.sqrt(sum / w.buf.length);
+    return Math.min(1, rms * 5);
+  }
+  // 疑似：認識結果が届くと大きく振れ、徐々に減衰。発話中は小さく揺れ続ける
+  w.target *= 0.86;
+  const base = w.speaking ? 0.18 : (w.sound ? 0.1 : 0.03);
+  const lv = Math.max(base * (0.6 + Math.random() * 0.8), w.target * (0.55 + Math.random() * 0.45));
+  return Math.min(1, lv);
+}
+function waveKick(w, newChars) {
+  if (!w || w.mode === 'real') return;
+  w.target = Math.min(1, Math.max(w.target, 0.35 + Math.min(0.6, newChars * 0.06)));
+}
+async function waveTryReal(w) {
+  if (!w || w.stopped || w.mode === 'real' || w.realTried || voiceLevelBlocked || !VOICE_LEVEL_REAL_OK) return;
+  w.realTried = true;
+  try {
+    // 権限が既に許可済みのときだけ（新たな許可ダイアログを出さない＝権限の二重取得をしない）
+    if (!navigator.permissions || !navigator.permissions.query) return;
+    const p = await navigator.permissions.query({ name: 'microphone' });
+    if (!p || p.state !== 'granted' || w.stopped) return;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (w.stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* 疑似のまま */ } }
+    if (ctx.state !== 'running' || w.stopped) { stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); return; }
+    const src = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    src.connect(analyser); // 出力（スピーカー）にはつながない
+    Object.assign(w, { stream, ctx, analyser, buf: new Uint8Array(analyser.fftSize), mode: 'real', realSince: Date.now() });
+    w.canvas.dataset.mode = 'real';
+  } catch (e) {
+    // 取得できなければ疑似のまま
+  }
+}
+function stopVoiceWave(w) {
+  if (!w || w.stopped) return;
+  w.stopped = true;
+  cancelAnimationFrame(w.raf);
+  if (w.stream) w.stream.getTracks().forEach((t) => t.stop());
+  if (w.ctx) w.ctx.close().catch(() => {});
+  w.canvas.remove();
+}
 
 function voiceJoin(prev, add) {
   if (!add) return prev;
@@ -2450,11 +2707,28 @@ function setupVoiceButton(btn) {
     const next = spoken ? voiceJoin(base, spoken) : s.committed;
     if (next !== ta.value) {
       ta.value = next;
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      ta._voiceWriting = true;
+      try { ta.dispatchEvent(new Event('input', { bubbles: true })); } finally { ta._voiceWriting = false; }
+      followComposer(ta, true); // event 395: 追記のたびに末尾を表示（自分で上へスクロール中は除く）
     }
     s.lastWritten = ta.value;
     s.writtenLen = s.resultsLen;
   };
+
+  // event 395: 送信時の扱い。mark＝送信ボタンを押した時点の位置。sent＝送信成功後（欄は空にされている）
+  voiceCtl.set(targetId, {
+    mark: () => (s ? { s, seq: s.seq, len: s.resultsLen } : null),
+    sent: (mark) => {
+      if (!s) return;
+      s.committed = '';
+      s.lastWritten = '';
+      s.needSpace = false;
+      // 送信を押した時点までに届いていた結果（未確定で後から確定するものを含む）は送信済みとして二度と書かない
+      s.consumed = (mark && mark.s === s && mark.seq === s.seq) ? Math.max(s.consumed, mark.len) : s.resultsLen;
+      s.writtenLen = s.resultsLen;
+      write(); // 送信を押した後に話した分だけを表示する（通常は空）
+    },
+  });
 
   // セッション終了時：表示中の確定＋未確定をすべて入力欄に確定させる（取りこぼし防止）
   const commitSession = () => {
@@ -2467,6 +2741,8 @@ function setupVoiceButton(btn) {
     s.resultsLen = 0;
     s.writtenLen = 0;
     s.consumed = 0;
+    s.seq++; // 結果の番号の数え直し（送信時の mark と照合する）
+    s.spokenLen = 0;
   };
 
   const finish = (errMsg) => {
@@ -2476,8 +2752,10 @@ function setupVoiceButton(btn) {
     clearTimeout(st.stopGuard);
     st.gen++; // 古いインスタンスのイベントを無視する
     if (st.rec) { try { st.rec.abort(); } catch (e) { /* 既に終了 */ } }
+    stopVoiceWave(st.wave); // 波形は録音停止で消す
     s = null;
     if (activeVoice && activeVoice.btn === btn) activeVoice = null;
+    flushDeferredProjects(true); // 録音中に保留したプロジェクト一覧の再描画
     clearTimeout(errTimer);
     if (errMsg) {
       show('error', errMsg);
@@ -2513,7 +2791,16 @@ function setupVoiceButton(btn) {
     s.lastError = '';
     const mine = () => s && s.gen === gen;
     rec.onstart = () => { if (mine() && s.want) show('listening'); };
-    rec.onaudiostart = rec.onstart;
+    rec.onaudiostart = () => {
+      if (!mine()) return;
+      if (s.want) show('listening');
+      waveTryReal(s.wave); // PC の Chrome/Edge で権限が許可済みなら実音量に切り替える
+    };
+    // 疑似波形の材料（音を検知・発話中）。対応していないブラウザでは呼ばれないだけ
+    rec.onsoundstart = () => { if (mine() && s.wave) s.wave.sound = true; };
+    rec.onsoundend = () => { if (mine() && s.wave) s.wave.sound = false; };
+    rec.onspeechstart = () => { if (mine() && s.wave) { s.wave.speaking = true; waveKick(s.wave, 0); } };
+    rec.onspeechend = () => { if (mine() && s.wave) s.wave.speaking = false; };
     rec.onresult = (ev) => {
       if (!mine()) return;
       s.results = ev.results;
@@ -2522,12 +2809,18 @@ function setupVoiceButton(btn) {
       s.quickFails = 0;
       s.lastHeard = Date.now();
       if (s.want) show('listening');
+      const all = voiceCollect(ev.results, 0);
+      const spokenLen = voiceJoin(all.fin, all.interim).length;
+      waveKick(s.wave, Math.max(0, spokenLen - (s.spokenLen || 0)));
+      s.spokenLen = spokenLen;
       write();
     };
     rec.onerror = (ev) => {
       if (!mine()) return;
       const code = (ev && ev.error) || 'unknown';
       s.lastError = code;
+      // 実音量のためのマイク取得が認識と競合した疑いがあれば、このページでは以後マイクを別取得しない
+      if (code === 'audio-capture' && s.wave && s.wave.mode === 'real') voiceLevelBlocked = true;
       if (VOICE_FATAL_ERRORS.has(code)) {
         const msg = (code === 'not-allowed' && s.restarts > 0)
           ? '自動再開が許可されませんでした。もう一度マイクを押してください'
@@ -2553,6 +2846,7 @@ function setupVoiceButton(btn) {
       // 再開ループを避ける：普段はすぐ（0.15〜0.3秒）、失敗が続くほど長く待つ（最大4秒）
       const delay = s.quickFails ? Math.min(4000, 300 * 2 ** s.quickFails) : (s.gotResult ? 150 : 300);
       s.restarts++;
+      if (s.wave) { s.wave.speaking = false; s.wave.sound = false; }
       show('restarting');
       s.restartTimer = setTimeout(() => {
         if (!s || !s.want) return;
@@ -2573,8 +2867,12 @@ function setupVoiceButton(btn) {
       committed: ta.value, lastWritten: ta.value, needSpace: !!ta.value,
       quickFails: 0, restarts: 0, lastHeard: Date.now(), fatal: '',
       restartTimer: null, stopGuard: null, sessionStart: 0, gotResult: false, lastError: '',
+      seq: 0, spokenLen: 0, wave: null,
     };
     activeVoice = { btn, stop };
+    s.wave = createVoiceWave(ta); // event 395: 録音中の波形（右から左へ流れる）
+    ta._userScrolledUp = false;
+    followComposer(ta, true);
     show('starting');
     try { startSession(); } catch (e) { finish('音声認識を開始できませんでした'); }
   });

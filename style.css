@@ -800,3 +800,13 @@ button.icon-btn--send > .icon { transform: translateX(5%); }
 @media (max-width: 760px) {
   .tab-icon { width: 22px; height: 22px; }
 }
+
+/* ===== event 395: 録音中の波形（右から左へ流れる）。録音中だけ JS が挿入し、停止で取り除く ===== */
+.voice-wave {
+  display: block; width: 100%; height: 28px; box-sizing: border-box;
+  margin: 4px 0; border-radius: 8px;
+  color: var(--st-blocked, #d33); background: var(--st-blocked-bg, rgba(220, 50, 50, .08));
+}
+.chat-composer > .voice-wave { margin: 0 0 8px; }
+.pj-composer > .voice-wave { margin: 0; }
+.sns-compose > .voice-wave { margin: 6px 0 24px; } /* マイク上の「録音中」ラベルと重ならないように */
