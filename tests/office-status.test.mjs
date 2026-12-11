@@ -1,0 +1,276 @@
+
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const legacyHarness = path.resolve(root, '../_office-616-repo');
+const out = process.env.OFFICE_SCREENSHOTS || path.resolve(root, '../ai-company-office/dispatcher');
+const require = createRequire(path.join(legacyHarness, 'package.json'));
+const puppeteer = require('puppeteer-core');
+const mime = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png'};
+const server = http.createServer(async (req, res) => {
+  try {
+    const relative = new URL(req.url, 'http://localhost').pathname;
+    const file = path.join(root, relative === '/' ? 'index.html' : relative);
+    const bytes = await fs.readFile(file);
+    res.writeHead(200, {'content-type':mime[path.extname(file)] || 'application/octet-stream'});
+    res.end(bytes);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+const url = 'http://127.0.0.1:' + server.address().port + '/';
+const browser = await puppeteer.launch({executablePath:process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless:true, pipe:true, dumpio:false, timeout:10000, args:['--disable-gpu','--no-sandbox']});
+const fixture = (id, employee_id, kind, text, hh, parent_id, date = '11') =>
+  ({id, employee_id, kind, text, created_at:'2026-12-' + date + 'T' + hh + ':00+09:00', parent_id});
+const events = [
+  fixture(610,'retsu','message','オフィス改善｜統合UIの確認\n検収用サンプル。共有案件と予定への導線を確認してください。','14:00'),
+  fixture(611,'nagi','blocked','オフィス改善｜検収用の確認待ち','14:30',610),
+  fixture(612,'urara','message','【判断待ち】公開前に画面構成をご確認ください\n検収用サンプルです。','13:45'),
+  fixture(615,'retsu','message','【PJ:office】オフィス改善｜受け入れ確認\nPCとスマホの表示を確認します。','12:20'),
+  fixture(616,'nagi','progress','予定と議事録の表示を確認中です。','12:40',615),
+  fixture(620,'minori','message','【朝会】朝会の議事録（検収用）\n各担当の次の作業を確認。','09:00'),
+  fixture(621,'urara','message','共有資料を整理します。','09:05',620),
+  fixture(622,'nagi','start','共有の作業を開始しました。','09:35'),
+  fixture(623,'nagi','done','共有の作業を完了しました。','10:35',622),
+  fixture(625,'ritsu','message','【成果物】MBTI｜素材確認\n📎 http://127.0.0.1/fixture.txt','11:35'),
+  fixture(630,'retsu','message','【相談:yui】PRIVATE-CONSULT','11:00'),
+  fixture(631,'yui','start','【判断待ち】PRIVATE-CONSULT CHILD','11:01',630),
+  fixture(632,'retsu','message','【DM:takumi】PRIVATE-DM','11:02'),
+  fixture(633,'takumi','done','PRIVATE-DM CHILD','11:03',632),
+  fixture(634,'takumi','start','PRIVATE-ORPHAN','11:04',900),
+  fixture(635,'takumi','start','【PJ:office】PRIVATE-NESTED','11:05',632),
+  fixture(640,'minori','message','【週次会議】週次会議の記録（検収用）','09:30',null,'14'),
+  fixture(641,'nagi','start','オフィス改善｜検収用の作業を開始','10:30',null,'14'),
+  fixture(650,'nagi','message','作業予定の共有\n[record]','08:30'),
+  fixture(651,'nagi','message','完了検証の元案件','08:40'),
+  fixture(652,'nagi','done','完了の関連記録 [ref:651]','08:50'),
+  fixture(680,'urara','message','【依頼】sns-plan.md\nSNS・note副業の販売メソッドを確認','18:00'),
+  fixture(681,'nagi','task_start','販売メソッドの確認を開始 [ref:680]','18:05'),
+  fixture(682,'nagi','task_completed','一次検証を完了 [task:681]','19:10'),
+  fixture(683,'urara','blocked','【待ち】【事務連絡】社長、判断をお願いします（依頼コード SNS381-1）。','20:51',680),
+  fixture(684,'urara','message','履歴の参照先を更新','21:55',680),
+  fixture(685,'nagi','wait','配信準備の素材確認待ち','18:45'),
+  fixture(686,'nagi','task_start','配信準備を開始 [ref:685]','20:10'),
+  fixture(687,'nagi','message','資料の補足','21:59',685),
+  fixture(688,'nagi','start','配信準備を開始','19:15'),
+  fixture(689,'nagi','message','他案件を本文で言及するだけ task 681','20:20'),
+  fixture(690,'nagi','start','別の作業を開始','21:00'),
+  fixture(691,'nagi','done','作業を完了','21:05',690),
+  fixture(692,'nagi','task_start','同じ要件を再開','21:15',690),
+];
+const errors = [];
+const checks = [];
+const failedImages = new Set();
+const future = fixture(670,'nagi','progress','後続の進捗を受信しました [ref:611]','17:00');
+const approved = fixture(671,'retsu','message','画面構成を確認しました。','17:01',612);
+async function open(width,height) {
+  const page = await browser.newPage();
+  await page.setViewport({width,height,isMobile:width===390,hasTouch:width===390,deviceScaleFactor:1});
+  await page.emulateTimezone('Asia/Tokyo');
+  await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:width === 390 ? 'dark' : 'light'},{name:'prefers-reduced-motion',value:'reduce'}]);
+  page.on('console',m => {if (m.type()==='error') errors.push(m.text());});
+  page.on('pageerror',e => errors.push(e.message));
+  await page.setRequestInterception(true);
+  page.on('request', async (req) => {
+    const uri = req.url();
+    if (uri.startsWith(url) || uri.startsWith('data:')) return req.continue();
+    if (uri.includes('supabase-js')) return req.respond({status:200, contentType:'text/javascript',body:''});
+    if (uri.includes('/avatars/')) {
+      const name = new URL(uri).pathname.split('/').at(-1);
+      try { return req.respond({status:200, contentType:mime[path.extname(name)],body:await fs.readFile(path.join(legacyHarness, /^(00-|engine-)/.test(name) ? 'portraits' : 'portraits-627', name))}); }
+      catch { failedImages.add(name); }
+    }
+    return req.respond({status:200, contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aocioAAAAAElFTkSuQmCC','base64')});
+  });
+  await page.evaluateOnNewDocument((events) => {
+    const RealDate = Date;
+    window.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : ['2026-12-11T22:00:00+09:00'])); }
+      static now() { return new RealDate('2026-12-11T22:00:00+09:00').getTime(); }
+    };
+    const session = {user:{id:'local-preview'}};
+    const callbacks = {};
+    const rows = {company_events:events,company_employees:[
+      {id:'nagi',slug:'nagi',name:'マリナ',status:'working',role:'旧エンジニア表記',current_task:'オフィス改善の表示検証'},
+      {id:'yui',slug:'yui',name:'結',status:'waiting',waiting_on:'urara'},
+      {id:'takumi',slug:'takumi',name:'匠',status:'working',current_task:'予定の表示確認'},
+    ]};
+    window.previewEvent = (row) => callbacks.company_events({eventType:'INSERT',new:row});
+    window.supabase = {createClient:() => ({
+      auth:{
+        getSession:async()=>({data:{session}}),
+        onAuthStateChange(cb){callbacks.auth=cb; setTimeout(()=>cb('SIGNED_IN',session));},
+        async signOut(){callbacks.auth('SIGNED_OUT',null);},
+      },
+      from(table){
+        const query = {
+          select(){return query;}, order(){return query;}, limit(){return query;},
+          then(resolve){return Promise.resolve({data:rows[table] || [],error:null}).then(resolve);}
+        };
+        return query;
+      },
+      channel(){
+        const channel = {on(_,filter,cb){callbacks[filter.table]=cb;return channel;},subscribe(cb){cb('SUBSCRIBED');return channel;}};
+        return channel;
+      },
+      removeChannel(){}
+    })};
+  },events);
+  await page.goto(url,{waitUntil:'load',timeout:10000});
+  await page.waitForSelector('#timeline .thread-summary',{timeout:5000});
+  return page;
+}
+async function check(page, name, fn, ...args) {
+  assert.ok(await page.evaluate(fn,...args),name);
+  checks.push(name);
+}
+async function shot(page, name, fullPage=false) {
+  await check(page,name+' 横溢れなし',() => document.documentElement.scrollWidth === document.documentElement.clientWidth);
+  await check(page,name+' no consult/DM controls',() => !document.querySelector('#view-chat, [data-tab=chat], [data-office-page=chat], a[href*=takumi-dm]') && !Array.from(document.querySelectorAll('a,button,[role=button]')).some(el => el.getClientRects().length && /\u7d50\u3078\u306e\u76f8\u8ac7|\u5320\s*DM|\u5320\u3078\u306eDM/.test([el.textContent,el.getAttribute('aria-label'),el.getAttribute('title')].join(' '))));
+  await page.screenshot({path:path.join(out,'shot-647-'+name+'.png'),fullPage});
+}
+async function mobileMenu(page, selector) {
+  await page.click('#nav-toggle');
+  await page.waitForSelector('#side-nav:not([inert])',{visible:true});
+  if (selector) await page.click(selector);
+}
+async function checkLayout(page, name) {
+  await check(page, name + ' 横溢れ0・入力と検索の撤去', () => {
+    const root = document.documentElement;
+    const inputs = [...document.querySelectorAll('input')].map((input) => input.id);
+    return root.scrollWidth === root.clientWidth && inputs.join(',') === 'login-email,login-password'
+      && !document.querySelector('textarea,[contenteditable],#office-search,#search-dialog,.tl-reply-btn');
+  });
+  await check(page, name + ' アイコンボタン中心と表示範囲', () => {
+    const buttons = [...document.querySelectorAll('button.icon-btn')].filter((b) => b.getClientRects().length && !b.closest('[inert]'));
+    return buttons.length > 0 && buttons.every((button) => {
+      const rect = button.getBoundingClientRect();
+      const icon = button.querySelector('svg').getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= document.documentElement.clientWidth
+        && Math.abs((rect.left + rect.right) - (icon.left + icon.right)) <= 1
+        && Math.abs((rect.top + rect.bottom) - (icon.top + icon.bottom)) <= 1
+        && button.title && button.getAttribute('aria-label');
+    });
+  });
+}
+
+try {
+  const pc = await open(1440,1000);
+  await checkLayout(pc, 'PCホーム');
+  await check(pc, '完了後の自動判断依頼が判断待ち', () => document.querySelector('[data-thread="680"] .status-pill').textContent === '判断待ち');
+  await check(pc, '待ちの後に別スレッドで開始・完了後の再開は作業中', () => ['685','690'].every((key) => document.querySelector('[data-thread="' + key + '"] .status-pill').textContent === '作業中'));
+  await check(pc, '最新ライフサイクル時刻順。通常メッセージは並びに影響しない', () => {
+    const keys = [...document.querySelectorAll('#timeline > li')].map((card) => card.dataset.thread);
+    return keys.indexOf('690') < keys.indexOf('680') && keys.indexOf('680') < keys.indexOf('685');
+  });
+  await check(pc, 'parent_id・task・refで束ね、類似文と自由記述と非共有を除外', () => {
+    const cases = buildCases(buildSnsThreads());
+    const members = cases.find((t) => t.key === '680').members.map(eventKey);
+    return members.join(',') === '680,681,682,683,684' && cases.some((t) => t.key === '688')
+      && cases.some((t) => t.key === '689') && !cases.some((t) => t.members.some((e) => parseEvent(e).body.includes('PRIVATE')));
+  });
+  await check(pc, '要確認件数とバッジの同期、ファイル名だけの題名を除外', () => {
+    return document.querySelector('#pending-badge').textContent === '3' && document.querySelector('#pending-count').textContent === '3件'
+      && document.querySelector('[data-thread="680"] .thread-summary-link').textContent.startsWith('SNS・note副業');
+  });
+  await shot(pc,'pc-home');
+  const themeTitle = await pc.$eval('#theme-toggle', (el) => el.title);
+  await pc.click('#theme-toggle');
+  await check(pc, 'テーマ切り替えと操作名更新', (initial) => document.documentElement.dataset.theme === 'light' && document.querySelector('#theme-toggle').title !== initial, themeTitle);
+  await pc.click('#theme-toggle');
+  await pc.click('#theme-toggle');
+  await pc.click('#tl-filters [data-filter=attach]');
+  await check(pc, '添付ありフィルター', () => document.querySelectorAll('#timeline > li').length === 1 && document.querySelector('#timeline').textContent.includes('MBTI'));
+  await pc.click('#office-calendar');
+  await check(pc,'カレンダーに非共有・親未取得なし',() => !document.querySelector('#cal-rec-list').textContent.includes('PRIVATE') && document.querySelector('#cal-rec-list').textContent.includes('共有の作業'));
+  await check(pc,'定例会議開始日と投稿枠',() => !calPlannedFor('2026-12-11').some(x=>x.kind==='meeting') && calPlannedFor('2026-12-14').some(x=>x.kind==='meeting' && x.title.includes('週次')) && calPlannedFor('2026-12-15').some(x=>x.kind==='meeting' && x.title.includes('朝会')) && CAL_KINDS.slot.label==='枠');
+  await pc.click('#cal-view-switch [data-view=week]');
+  await check(pc,'月から週へ',() => document.querySelector('#cal-view-switch [data-view=week]').getAttribute('aria-pressed')==='true');
+  await pc.click('#cal-view-switch [data-view=month]');
+  await check(pc,'週から月へ',() => document.querySelector('#cal-view-switch [data-view=month]').getAttribute('aria-pressed')==='true');
+  await pc.click('.cal-cell[data-date="2026-12-14"]');
+  await check(pc,'月表示の日付選択',() => state.cal.selected==='2026-12-14' && document.querySelector('#cal-day-title').textContent.includes('14日'));
+  await pc.click('.cal-cell[data-date="2026-12-11"]');
+  await pc.click('#cal-rec-list .cal-r-start button');
+  await check(pc, '予定の開始記録から案件詳細', () => document.querySelector('#thread-dialog').open && !!document.querySelector('#thread-detail .case-start time'));
+  await pc.keyboard.press('Escape');
+  await pc.click('#cal-rec-list .cal-r-meeting button');
+  await check(pc,'予定の記録から議事録',() => !document.querySelector('#view-meetings').hidden);
+  await pc.click('.meeting-head[aria-expanded=true]');
+  await check(pc,'議事録を折りたたむ',() => !document.querySelector('.meeting-head[aria-expanded=true]'));
+  await pc.click('.meeting-head');
+  await check(pc,'議事録を開く',() => document.querySelector('.meeting-head').getAttribute('aria-expanded')==='true');
+  await pc.click('#office-back');
+  await check(pc,'選択日を保って予定に戻る',() => !document.querySelector('#view-schedule').hidden && state.cal.selected==='2026-12-11');
+  await pc.click('#project-nav [data-project=office]');
+  await check(pc,'6件のツリーとプロジェクト詳細',() => document.querySelectorAll('#project-nav button').length===6 && document.querySelectorAll('#project-list > article').length===1 && document.querySelector('#project-list').textContent.includes('受け入れ確認'));
+  await pc.click('[data-office-page=home]');
+  await check(pc,'ホームへの復帰後もフィルタを保持',() => document.querySelector('#tl-filters [data-filter=attach]').classList.contains('active'));
+  await pc.click('[data-office-panel=org]');
+  await pc.click('#tl-filters [data-filter=all]');
+  await pc.click('.org-leader .profile-trigger');
+  await check(pc,'プロフィールが開く',() => !document.querySelector('#detail-overlay').hidden && document.querySelector('#detail-name').textContent.includes('うらら'));
+  await pc.click('#detail-close');
+  await check(pc,'プロフィールを閉じて顔へ復帰',() => document.querySelector('#detail-overlay').hidden && document.activeElement.matches('.profile-trigger'));
+  await pc.click('[data-office-panel=credits]');
+  await check(pc,'クレジット補助欄切替',() => !document.querySelector('#aux-credits').hidden && document.querySelector('#aux-org').hidden);
+  await pc.click('#aux-back');
+  await check(pc, '旧DB roleより現在のマリナ役割を表示', () => buildEmployees().find((p) => p.slug === 'nagi').role === 'メインプログラマ');
+  await pc.evaluate((row) => previewEvent(row), future);
+  await check(pc, 'リアルタイム進捗で要確認を解消', () => document.querySelector('#pending-count').textContent === '2件');
+  await pc.evaluate((row) => previewEvent(row), approved);
+  await check(pc, '従来の判断マーカーへの社長返信で件数を更新', () => document.querySelector('#pending-count').textContent === '1件' && document.querySelector('#pending-badge').textContent === '1');
+  await check(pc, '別スレッドのref完了と記録ラベル', () => {
+    const cases = buildCases(buildSnsThreads());
+    return cases.some(t => t.key === '651' && t.status.label === '完了') && cases.some(t => t.key === '650' && t.status.label === '記録');
+  });
+
+  const mobile = await open(390,844);
+  await checkLayout(mobile, 'スマホホーム');
+  await shot(mobile,'mobile-home');
+  await mobile.click('#pending-list button::-p-text(SNS・note副業)');
+  await check(mobile, '要確認から同じカードをインライン展開し開始時刻と全履歴を表示', () => {
+    const card = document.querySelector('[data-thread="680"]');
+    return card.querySelector('button').getAttribute('aria-expanded') === 'true'
+      && card.querySelector('.case-start time').textContent === '18:05'
+      && card.querySelector('ol').children.length === 5 && card.querySelector('ol').textContent.includes('判断依頼');
+  });
+  await checkLayout(mobile, 'スマホ履歴展開');
+  await shot(mobile,'mobile-cases');
+  await mobile.keyboard.press('Enter');
+  await check(mobile, 'Enter で閉じる', () => document.querySelector('[data-thread="680"] button').getAttribute('aria-expanded') === 'false');
+  await mobile.keyboard.press('Space');
+  await check(mobile, 'Space で再展開', () => document.querySelector('[data-thread="680"] button').getAttribute('aria-expanded') === 'true');
+  await mobileMenu(mobile);
+  await checkLayout(mobile, 'スマホドロワー');
+  await shot(mobile,'mobile-drawer');
+  await mobile.click('#nav-close');
+  await check(mobile, 'ドロワー閉鎖とフォーカス復帰', () => document.querySelector('#side-nav').inert && document.activeElement.id === 'nav-toggle');
+  await mobileMenu(mobile,'[data-office-panel=org]');
+  await check(mobile, '組織図全幅と選択でドロワー閉鎖', () => document.querySelector('#side-nav').inert && !document.querySelector('#aux-org').hidden);
+  await mobile.click('#aux-back');
+  await mobile.click('#office-calendar');
+  await checkLayout(mobile, 'スマホ月表示');
+  await check(mobile, '投稿枠の凡例と日付セルでマークが一致', () => {
+    const swatches = ['#cal-legend .cal-k-slot .cal-swatch', '.cal-month .cal-k-slot .cal-swatch'].map((selector) => getComputedStyle(document.querySelector(selector)));
+    return ['borderColor','borderStyle','borderRadius','width','height','backgroundColor'].every((key) => swatches[0][key] === swatches[1][key])
+      && swatches[1].display !== 'none' && swatches[1].borderStyle === 'solid';
+  });
+  await shot(mobile,'mobile-calendar',true);
+  await mobile.click('#cal-view-switch [data-view=week]');
+  await checkLayout(mobile, 'スマホ週表示');
+  await check(mobile, '週表示が開く', () => !!document.querySelector('.cal-week'));
+  await mobile.click('#logout-btn');
+  await mobile.waitForSelector('#login-view:not([hidden])');
+  await check(mobile, 'ログアウトでログイン入力を表示', () => document.querySelector('#office-view').hidden && document.querySelector('#login-password').getClientRects().length > 0);
+  assert.deepEqual(errors, []);
+  assert.deepEqual([...failedImages], []);
+} finally {
+  console.log(JSON.stringify({checks,errors,failedImages:[...failedImages]},null,2));
+  await browser.close();
+  await new Promise(resolve=>server.close(resolve));
+}

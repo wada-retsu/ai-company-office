@@ -49,7 +49,7 @@ const ROSTER = [
   { slug: 'diego',  name: 'ディエゴ', role: '動画編集者', mbti: 'ESTP', engine: 'GPT', personality: '明るくて手が早い。まず作って見せて、直しながら良くするタイプ。テンポと勢いを大切にする', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/08-diego.png' },
   // 既存社員の番号を維持するため、名簿には末尾で追加する。
   { slug: 'yui', name: '結', role: '編集・統括', mbti: 'INTJ', engine: 'GPT', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui-final-20261211.png' },
-  { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'エンジニア（2人目・試験採用）', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/10-marina-final-20261211.png' },
+  { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'メインプログラマ', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/10-marina-final-20261211.png' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
@@ -283,7 +283,7 @@ function buildEmployees() {
       const base = list[person.index];
       Object.assign(base, merged, {
         name: dbName || base.name,
-        role: dbRole || base.role,
+        role: base.slug === 'nagi' ? base.role : dbRole || base.role,
         mbti: dbMbti || base.mbti,
         avatar: dbAvatar || base.avatar,
         engine: dbEngine || base.engine || '',
@@ -379,22 +379,6 @@ function uraraProfile() {
   };
 }
 
-function renderMentionBar(members) {
-  $('#sns-mentions').replaceChildren(...members.map((member) => {
-    const name = member.name.split(/[（(]/, 1)[0].trim() || member.name;
-    const item = document.createElement('div');
-    item.className = 'mention-member';
-    const portrait = officeButton('', () => openDetail(member.slug), 'mention-face');
-    portrait.setAttribute('aria-label', name + 'のプロフィールを開く');
-    portrait.append(makeAvatar(member.avatar || CHAT_PARTNERS[member.slug]?.avatar, name));
-    const mention = officeButton('@' + name, () => insertMention(name), 'mention-name');
-    mention.setAttribute('aria-label', '@' + name + ' を挿入');
-    item.append(portrait, mention);
-    return item;
-  }));
-}
-
-/* ---------- 描画 ---------- */
 function renderEmployees(changedSlug) {
   const employees = buildEmployees();
   renderLeaderStatus();
@@ -463,7 +447,6 @@ function renderEmployees(changedSlug) {
     { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => engineKind(e.engine) !== 'claude').sort((a, b) => Number(b.slug === 'yui') - Number(a.slug === 'yui')) },
     { label: 'Claude Code', kind: 'claude', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
   ];
-  renderMentionBar([uraraProfile(), ...orgGroups.flatMap((group) => group.members)]);
   org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
     const box = document.createElement('div');
     box.className = 'org-group ' + g.kind;
@@ -738,8 +721,6 @@ const ROOM_MARKERS = ['【社長室】'];
 const DECISION_MARKERS = ['【判断待ち】', '【要判断】'];
 
 /* 添付：text 末尾の「📎 <URL>」行 */
-const ATTACH_BUCKET = 'deliverables';
-const ATTACH_MAX_BYTES = 50 * 1024 * 1024;
 const ATTACH_LINE_RE = /^\s*📎️?\s*(https?:\/\/\S+)\s*$/u;
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg', 'bmp'];
 const VIDEO_EXTS = ['mp4', 'webm', 'mov', 'm4v', 'ogv'];
@@ -914,9 +895,8 @@ function renderAttachments(list) {
 
 /**
  * 1件の投稿を描画する。
- * opts.decisionState … 'pending' | 'done'（判断待ちの表示）
  */
-function renderEventItem(ev, isNew, opts = {}) {
+function renderEventItem(ev, isNew) {
   const li = document.createElement('li');
   li.className = 'tl-item' + (isNew ? ' new' : '');
   li.dataset.key = eventKey(ev);
@@ -963,9 +943,10 @@ function renderEventItem(ev, isNew, opts = {}) {
   const type = pick(ev, EVENT_FIELDS.type);
   const isMessage = type !== undefined && norm(type) === 'message';
   if (isMessage) li.classList.add('msg');
-  if (type !== undefined && !isMessage) {
+  const step = CASE_EVENT_LABELS[caseEventKind(ev)];
+  if (step || (type !== undefined && !isMessage)) {
     const st = STATUS_ALIASES[norm(type)];
-    const label = st ? STATUS_LABELS[st] : kindLabel(type);
+    const label = step || (st ? STATUS_LABELS[st] : kindLabel(type));
     if (label) {
       const t = document.createElement('span');
       t.className = 'tl-type';
@@ -973,13 +954,6 @@ function renderEventItem(ev, isNew, opts = {}) {
       t.textContent = label;
       meta.appendChild(t);
     }
-  }
-  if (opts.decisionState) {
-    const dc = document.createElement('span');
-    dc.className = 'tl-chip decision-chip';
-    dc.dataset.state = opts.decisionState;
-    dc.textContent = opts.decisionState === 'pending' ? '判断待ち' : '判断済み';
-    meta.appendChild(dc);
   }
   const tag = parsed.tag;
   if (tag) {
@@ -994,14 +968,6 @@ function renderEventItem(ev, isNew, opts = {}) {
     ac.append(iconSvg('attach_file'), document.createTextNode(String(parsed.attachments.length)));
     ac.title = `添付 ${parsed.attachments.length}件`;
     meta.appendChild(ac);
-  }
-  if (isMessage) {
-    const rb = document.createElement('button');
-    rb.type = 'button';
-    rb.className = 'tl-reply-btn';
-    rb.textContent = '返信';
-    rb.addEventListener('click', () => setReplyTo(ev, actorName));
-    meta.appendChild(rb);
   }
   const target = pick(ev, EVENT_FIELDS.target);
   if (target !== undefined && target !== actorRaw) {
@@ -1104,7 +1070,6 @@ function updateWaitingIndicator(el) {
 setInterval(() => {
   document.querySelectorAll('.waiting-indicator').forEach(updateWaitingIndicator);
 }, 1000);
-const LIFECYCLE_KINDS = ['start', 'progress', 'blocked', 'wait'];
 function threadRootIn(ev, byKey) {
   let cur = ev;
   const seen = new Set();
@@ -1130,78 +1095,22 @@ function buildSnsThreads() {
     if (!isSharedEvent(ev, byKey)) continue;
     const root = threadRootIn(ev, byKey);
     const rk = eventKey(root);
-    if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [], sns: true });
+    if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [] });
     threads.get(rk).members.push(ev);
   }
   const list = [...threads.values()];
   for (const t of list) {
-    t.members.sort((a, b) => eventTime(a) - eventTime(b) || Number(eventKey(a)) - Number(eventKey(b)));
-    t.lastAt = t.members.reduce((m, e) => Math.max(m, eventTime(e)), 0);
-    const pj = pjRootOf(t.root, byKey);
-    t.project = pj ? parseEvent(pj).recipient : null;
+    t.members.sort(compareEvents);
+    t.lastAt = eventTime(t.members.at(-1));
   }
-  list.sort((a, b) => b.lastAt - a.lastAt);
-  return list;
+  return list.sort((a, b) => b.lastAt - a.lastAt);
 }
 
-/* task.py compute_state と同じ推論で、未完了タスク（開始イベントID）の集合を返す */
-let openTaskCache = null;
-let openTaskCacheKey = '';
-function computeOpenTaskIds() {
-  const cacheKey = state.events.length ? `${state.events.length}:${eventKey(state.events[0])}` : 'empty';
-  if (openTaskCache && openTaskCacheKey === cacheKey) return openTaskCache;
-  const byEmp = new Map();
-  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
-  const sorted = state.events.filter((e) => isSharedEvent(e, byKey)).sort((a, b) => Number(eventKey(a)) - Number(eventKey(b)));
-  for (const e of sorted) {
-    const kind = norm(pick(e, EVENT_FIELDS.type));
-    const emp = String(pick(e, EVENT_FIELDS.actor) || '');
-    const text = String(pick(e, EVENT_FIELDS.message) || '');
-    const m = text.match(/\[task:(\d+)\]/);
-    const taskId = m ? m[1] : null;
-    if (!byEmp.has(emp)) byEmp.set(emp, { tasks: new Map(), order: [] });
-    const rec = byEmp.get(emp);
-    if (kind === 'start') {
-      rec.tasks.set(eventKey(e), { parent: pick(e, EVENT_FIELDS.parent) ?? null });
-      rec.order.push(eventKey(e));
-    } else if (kind === 'done' || kind === 'blocked') {
-      let target = taskId && rec.tasks.has(taskId) ? taskId : null;
-      if (!target && rec.order.length) {
-        const parent = pick(e, EVENT_FIELDS.parent);
-        if (parent !== undefined && parent !== null) {
-          target = rec.order.find((i) => String(rec.tasks.get(i).parent) === String(parent))
-            || rec.order.find((i) => Number(i) > Number(parent))
-            || rec.order[rec.order.length - 1];
-        } else {
-          target = rec.order[rec.order.length - 1];
-        }
-      }
-      if (target && kind === 'done') {
-        rec.tasks.delete(target);
-        rec.order = rec.order.filter((i) => i !== target);
-      }
-    }
-  }
-  const open = new Set();
-  for (const rec of byEmp.values()) for (const id of rec.order) open.add(id);
-  openTaskCache = open;
-  openTaskCacheKey = cacheKey;
-  return open;
-}
-/* ---------- 要確認の解消（event 389） ----------
- * ブロック/待ち（要確認）のあとに、同じ件の開始・進捗・完了が来ていれば要確認として残さない。
- *  ・同じスレッド（parent_id 系列）… 最後のライフサイクルを正とする（task_start 等の別名も同じ種別として扱う）
- *  ・別スレッド … 機械的な紐付けがある場合だけ後続とみなす。テキストの似かよりでは束ねない。
- *      根拠1: 同じ [task:N] マーカー（task.py が本文末尾に付ける。表示はしない）
- *      根拠2: 後続が開始イベントで、そのイベントID＝要確認側の [task:N]（N の開始そのもの）
- *      根拠3: [ref:N] マーカー（N＝要確認イベントのID／そのスレッド起点ID／タスクID。再開時に付ける）
- *      根拠4: task_id 列・meta.task_id／（後続側のみ）meta.ref_event・meta.root_id（ある場合）
- *    本文中の「task 382」等の自由記述は根拠にしない（並行作業の言及などで無関係な件を消すおそれがあるため）。 */
 const LIFE_ALIASES = {
   start: 'start', started: 'start', task_start: 'start', task_started: 'start', begin: 'start',
   progress: 'progress', task_progress: 'progress',
   done: 'done', complete: 'done', completed: 'done', finish: 'done', finished: 'done', task_done: 'done', task_completed: 'done',
-  blocked: 'blocked', wait: 'wait',
+  blocked: 'blocked', task_blocked: 'blocked', wait: 'wait', task_wait: 'wait',
 };
 function lifeKind(ev) {
   return LIFE_ALIASES[norm(pick(ev, EVENT_FIELDS.type))] || null;
@@ -1211,267 +1120,170 @@ function eventMeta(ev) {
   if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { m = null; } }
   return m && typeof m === 'object' ? m : {};
 }
-/** 機械的な紐付けキー（task:N / ev:N）。asSuccessor=true のときは後続側として、開始イベント自身のIDもタスクIDに数える */
-function linkKeysOf(ev, asSuccessor) {
-  const keys = new Set();
-  const raw = String(pick(ev, EVENT_FIELDS.message) ?? '');
-  for (const m of raw.matchAll(/\[task:(\d+)\]/g)) keys.add(`task:${m[1]}`);
-  const meta = eventMeta(ev);
-  for (const tid of [meta.task_id, ev && ev.task_id]) {
-    if (tid !== undefined && tid !== null && /^\d+$/.test(String(tid))) keys.add(`task:${tid}`);
-  }
-  if (asSuccessor) {
-    if (lifeKind(ev) === 'start' && /^\d+$/.test(eventKey(ev))) keys.add(`task:${eventKey(ev)}`);
-    for (const m of raw.matchAll(/\[ref:(\d+)\]/g)) { keys.add(`task:${m[1]}`); keys.add(`ev:${m[1]}`); }
-    for (const f of ['ref_event', 'root_id']) {
-      if (meta[f] !== undefined && meta[f] !== null && /^\d+$/.test(String(meta[f]))) keys.add(`ev:${meta[f]}`);
-    }
-  }
-  return keys;
+const CASE_STATES = {
+  start: { label: '作業中', cls: 'working' },
+  progress: { label: '作業中', cls: 'working' },
+  blocked: { label: '要確認', cls: 'blocked' },
+  wait: { label: '要確認', cls: 'blocked' },
+  done: { label: '完了', cls: 'idle' },
+  decision: { label: '判断待ち', cls: 'waiting' },
+};
+const CASE_EVENT_LABELS = { start: '開始', progress: '進捗', blocked: 'ブロック', wait: '待ち', done: '完了', decision: '判断依頼' };
+
+function compareEvents(a, b) {
+  return eventTime(a) - eventTime(b) || eventKey(a).localeCompare(eventKey(b), 'en', { numeric: true });
 }
-/** 要確認の後続と、進行中を閉じる明示的な完了を探す。 */
-let successorCache = null;
-let successorCacheKey = '';
-function computeBlockedSuccessors() {
-  const cacheKey = state.events.length ? `${state.events.length}:${eventKey(state.events[0])}` : 'empty';
-  if (successorCache && successorCacheKey === cacheKey) return successorCache;
-  const threads = buildSnsThreads();
-  const threadOf = new Map();
-  for (const t of threads) for (const e of t.members) threadOf.set(e, t);
-  // 後続候補：開始・進捗・完了のイベントをキーで引けるようにする
-  const byLinkKey = new Map();
-  const doneByTarget = new Map();
-  for (const t of threads) {
-    for (const e of t.members) {
-      const lk = lifeKind(e);
-      if (lk !== 'start' && lk !== 'progress' && lk !== 'done') continue;
-      if (lk === 'done') {
-        const raw = String(pick(e, EVENT_FIELDS.message) ?? '');
-        for (const [, marker, id] of raw.matchAll(/\[(ref|task):(\d+)\]/g)) {
-          const key = `${marker}:${id}`;
-          if (!doneByTarget.has(key)) doneByTarget.set(key, []);
-          doneByTarget.get(key).push(e);
-        }
-      }
-      for (const k of linkKeysOf(e, true)) {
-        if (!byLinkKey.has(k)) byLinkKey.set(k, []);
-        byLinkKey.get(k).push(e);
-      }
-    }
-  }
-  const result = new Map();
-  for (const t of threads) {
-    const label = baseThreadStateLabel(t).label;
-    if (label === '進行中' && !snsPassiveState(t)) {
-      let best = null;
-      for (const member of t.members) {
-        const id = eventKey(member);
-        const keys = member === t.root ? [`ref:${id}`, `task:${id}`] : [`ref:${id}`];
-        for (const key of keys) {
-          for (const ev of doneByTarget.get(key) || []) {
-            if (threadOf.get(ev) === t || !eventAfter(ev, member) || !eventAfter(ev, t.root)) continue;
-            if (!best || eventAfter(ev, best.ev)) {
-              best = { ev, thread: threadOf.get(ev), via: key.replace(/^ref:/, 'ev:'), closesProgress: true };
-            }
-          }
-        }
-      }
-      if (best) result.set(t.key, best);
-    }
-    if (label !== '要確認') continue;
-    const lastBlock = [...t.members].reverse().find((e) => ['blocked', 'wait'].includes(lifeKind(e)));
-    if (!lastBlock) continue;
-    const keys = linkKeysOf(lastBlock, false);
-    keys.add(`ev:${eventKey(lastBlock)}`);
-    keys.add(`ev:${eventKey(t.root)}`);
-    const after = eventTime(lastBlock);
-    let best = null;
-    for (const k of keys) {
-      for (const e of byLinkKey.get(k) || []) {
-        const et = threadOf.get(e);
-        if (!et || et === t) continue;
-        if (!(eventTime(e) > after || (eventTime(e) === after && Number(eventKey(e)) > Number(eventKey(lastBlock))))) continue;
-        if (!best || eventTime(e) > eventTime(best.ev)) best = { ev: e, thread: et, via: k };
-      }
-    }
-    if (best) result.set(t.key, best);
-  }
-  successorCache = result;
-  successorCacheKey = cacheKey;
-  return result;
+
+function caseEventKind(ev) {
+  const parsed = parseEvent(ev);
+  const life = lifeKind(ev);
+  // 判断フロー381は依頼・再確認・影響通知を wait（保存時は blocked）で記録する。
+  const text = parsed.tag === '事務連絡' ? '【事務連絡】' + parsed.body : parsed.body;
+  const decisionWait = ['wait', 'blocked'].includes(life)
+    && /^【事務連絡】(?:社長、判断をお願いします（依頼コード |依頼コード |.+は個別の判断待ちです)/.test(text.replace(/^【待ち】\s*/, ''));
+  if (parsed.decision || decisionWait) return 'decision';
+  if (life === 'blocked' && parsed.tag === '待ち') return 'wait';
+  return life;
 }
-function eventAfter(a, b) {
-  return eventTime(a) > eventTime(b)
-    || (eventTime(a) === eventTime(b) && Number(eventKey(a)) > Number(eventKey(b)));
-}
-function snsPassiveState(t) {
-  if (pick(t.root, EVENT_FIELDS.parent) != null) return { label: '親未取得', cls: 'idle' };
-  const kind = norm(pick(t.root, EVENT_FIELDS.type));
-  if (parseEvent(t.root).informational || /^(?:task_)?(?:notice|record|report)$/.test(kind)) {
-    return { label: '記録', cls: 'idle' };
-  }
-  return null;
-}
+
 function threadStateLabel(t) {
-  const base = baseThreadStateLabel(t);
-  if (t.sns && base.label === '進行中') {
-    const passive = snsPassiveState(t);
-    if (passive) return passive;
-    const done = computeBlockedSuccessors().get(t.key);
-    if (done?.closesProgress) return { label: '完了', cls: 'idle', successor: done };
+  const root = t.root;
+  const rootKind = norm(pick(root, EVENT_FIELDS.type));
+  const record = MEETING_TAGS.includes(eventTag(root)) || parseEvent(root).informational || /^(?:task_)?(?:notice|record|report)$/.test(rootKind);
+  let current = { label: record ? '記録' : '進行中', cls: record ? 'idle' : 'working', event: root };
+  let beforeDecision = current;
+  for (const ev of t.members) {
+    const kind = caseEventKind(ev);
+    if (kind) {
+      if (current.label !== CASE_STATES.decision.label) beforeDecision = current;
+      current = { ...CASE_STATES[kind], event: ev };
+    } else if (current.label === CASE_STATES.decision.label && isFromRetsu(ev) && parseEvent(current.event).decision) {
+      // 旧来の判断マーカー付き依頼は社長の返信で解消する。自動判断フローは後続の状態記録を使う。
+      const parent = pick(ev, EVENT_FIELDS.parent);
+      const request = current.event;
+      const requestParent = pick(request, EVENT_FIELDS.parent);
+      if (parent != null && (String(parent) === eventKey(request) || String(parent) === String(requestParent))) {
+        current = { ...beforeDecision, event: ev };
+      }
+    }
   }
-  if (base.label !== '要確認') return base;
-  const succ = computeBlockedSuccessors().get(t.key);
-  if (!succ) return base;
-  // 後続スレッドの状態に合わせる（完了していれば完了、それ以外は作業中）
-  const next = baseThreadStateLabel(succ.thread);
-  return next.label === '完了' ? { label: '完了', cls: 'idle', successor: succ } : { label: '作業中', cls: 'working', successor: succ };
+  return current;
 }
-function successorRow(succ) {
-  const li = document.createElement('li');
-  li.className = 'tl-lifecycle tl-successor';
-  const person = findPerson(pick(succ.ev, EVENT_FIELDS.actor));
-  const name = person ? person.name : '';
-  const lk = lifeKind(succ.ev);
-  const word = lk === 'start' ? '開始' : lk === 'progress' ? '進捗' : '完了';
-  const body = parseEvent(succ.ev).body.replace(/^【開始】/, '');
-  const m = succ.via.match(/^(task|ev):(\d+)$/);
-  const ref = m ? (m[1] === 'task' ? `タスク${m[2]}` : `#${m[2]}`) : '';
-  li.append(iconSvg('play_arrow'), document.createTextNode(` 別スレッドで${word}${name ? `（${name}）` : ''}：${body.split('\n')[0]}`));
-  const resolution = succ.closesProgress ? 'この件は完了。' : 'この件の要確認は解消済み。';
-  li.title = `同じ件として紐付け（${ref}）。${resolution}\n${body}`;
-  li.dataset.successor = eventKey(succ.ev);
-  return li;
-}
-function baseThreadStateLabel(t) {
-  const kinds = t.members.map((e) => norm(pick(e, EVENT_FIELDS.type)));
-  // 判断待ち：判断マーカーの後に社長返信が無い
-  let pending = false;
-  for (const e of t.members) {
-    if (isFromRetsu(e)) pending = false;
-    else if (parseEvent(e).decision) pending = true;
-  }
-  if (pending) return { label: '判断待ち', cls: 'waiting' };
-  if (kinds.includes('done')) return { label: '完了', cls: 'idle' };
-  // 起点が開始イベント単体の場合、task.py と同じ推論で未完了かどうか判定する
-  if (norm(pick(t.root, EVENT_FIELDS.type)) === 'start'
-      && !computeOpenTaskIds().has(eventKey(t.root))) {
-    return { label: '完了', cls: 'idle' };
-  }
-  // 同じスレッド内は最後のライフサイクル（開始・進捗・ブロック/待ち）を正とする。task_start 等の別名も同じ種別として数える
-  const lastLife = [...t.members].reverse().find((e) => LIFECYCLE_KINDS.includes(lifeKind(e)));
-  if (lastLife && ['blocked', 'wait'].includes(lifeKind(lastLife))) {
-    // ブロックのあとに task_done 等（別名の完了）が来ていれば完了
-    if (t.members.some((e) => lifeKind(e) === 'done' && t.members.indexOf(e) > t.members.indexOf(lastLife))) return { label: '完了', cls: 'idle' };
-    return { label: '要確認', cls: 'blocked' };
-  }
-  if (t.sns && t.members.some((e) => lifeKind(e) === 'done')) return { label: '完了', cls: 'idle' };
-  if (kinds.includes('start') || (t.sns && t.members.some((e) => lifeKind(e) === 'start'))) return { label: '作業中', cls: 'working' };
-  return { label: '進行中', cls: 'working' };
-}
-function lifecycleRow(ev) {
-  const li = document.createElement('li');
-  li.className = 'tl-lifecycle';
-  const kind = lifeKind(ev);
-  const person = findPerson(pick(ev, EVENT_FIELDS.actor));
-  const name = person ? person.name : '';
-  const body = parseEvent(ev).body.replace(/^【開始】/, '').replace(/^【待ち】/, '');
-  const firstLine = body.split('\n')[0];
-  const step = kind === 'start' ? ['play_arrow', '開始'] : kind === 'progress' ? ['more_horiz', '進捗'] : ['warning', '要確認'];
-  li.append(iconSvg(step[0]), document.createTextNode(` ${step[1]}${name ? `（${name}）` : ''}：${firstLine}`));
-  li.title = body;
-  return li;
-}
-function renderThreadCard(t, newKeys) {
-  const card = document.createElement('li');
-  card.className = 'thread-card';
-  card.dataset.thread = t.key;
-  const st = threadStateLabel(t);
-  card.dataset.state = st.cls;
 
-  const head = document.createElement('div');
-  head.className = 'thread-card-head';
-  const pill = document.createElement('span');
-  pill.className = 'status-pill thread-state';
-  pill.dataset.status = st.cls;
-  pill.textContent = st.label;
-  head.appendChild(pill);
-  if (t.project) {
-    const chip = document.createElement('span');
-    chip.className = 'tl-chip pj-chip';
-    const proj = PROJECTS.find((x) => x.slug === t.project);
-    chip.textContent = proj ? proj.name : t.project;
-    head.appendChild(chip);
+function buildCases(threads) {
+  const threadOf = new Map();
+  for (const t of threads) for (const ev of t.members) threadOf.set(eventKey(ev), t);
+  const unsharedIds = new Set(state.events.map(eventKey).filter((key) => !threadOf.has(key)));
+  const ownersByTask = new Map();
+  const parents = new Map();
+  function representative(t) {
+    let root = t;
+    while (parents.has(root)) root = parents.get(root);
+    while (parents.has(t) && parents.get(t) !== root) {
+      const next = parents.get(t);
+      parents.set(t, root);
+      t = next;
+    }
+    return root;
   }
-  const steps = [];
-  if (t.members.some((e) => lifeKind(e) === 'start')) steps.push('開始');
-  if (st.label === '作業中') steps.push('作業中');
-  if (t.members.some((e) => lifeKind(e) === 'done')) steps.push('完了・報告');
-  if (steps.length) {
-    const flow = document.createElement('span');
-    flow.className = 'thread-flow muted small';
-    flow.textContent = steps.join(' → ');
-    head.appendChild(flow);
+  function join(a, b) {
+    if (!b) return;
+    a = representative(a);
+    b = representative(b);
+    if (a === b) return;
+    if (compareEvents(a.root, b.root) <= 0) parents.set(b, a);
+    else parents.set(a, b);
   }
-  const time = document.createElement('time');
-  time.className = 'muted small thread-card-time';
-  time.textContent = formatTime(t.lastAt);
-  head.appendChild(time);
-  card.appendChild(head);
 
+  // task:N は開始イベントIDか、複数イベントが共有するタスクID。
+  // ref:N は既知のイベントまたはタスクIDへの参照として解決する。
+  const references = [];
+  for (const t of threads) {
+    for (const ev of t.members) {
+      const raw = String(pick(ev, EVENT_FIELDS.message) ?? '');
+      const meta = eventMeta(ev);
+      const taskIds = [...raw.matchAll(/\[task:(\d+)\]/g)].map((match) => match[1]);
+      taskIds.push(ev.task_id, meta.task_id);
+      for (const id of taskIds.map(String)) {
+        if (!/^\d+$/.test(id) || unsharedIds.has(id)) continue;
+        join(t, threadOf.get(id));
+        join(t, ownersByTask.get(id));
+        ownersByTask.set(id, t);
+      }
+      const refIds = [...raw.matchAll(/\[ref:(\d+)\]/g)].map((match) => match[1]);
+      references.push([t, [...refIds, meta.ref_event, meta.root_id]]);
+    }
+  }
+  for (const [t, ids] of references) {
+    for (const id of ids.map(String)) {
+      if (!/^\d+$/.test(id) || unsharedIds.has(id)) continue;
+      join(t, threadOf.get(id) || ownersByTask.get(id));
+    }
+  }
+
+  const cases = new Map();
+  for (const t of threads) {
+    const { key, root } = representative(t);
+    if (!cases.has(key)) cases.set(key, { key, root, members: [] });
+    cases.get(key).members.push(...t.members);
+  }
+  for (const t of cases.values()) {
+    t.members.sort(compareEvents);
+    t.status = threadStateLabel(t);
+    t.title = caseTitle(t);
+  }
+  return [...cases.values()].sort((a, b) => compareEvents(b.status.event, a.status.event));
+}
+
+function caseTitle(t) {
+  for (const ev of [t.root, ...t.members.filter((ev) => ev !== t.root)]) {
+    for (const line of parseEvent(ev).body.split('\n')) {
+      const title = line.trim().replace(/^(?:【[^】]+】\s*)+/, '')
+        .replace(/\s*[（(](?:[^()（）\s]+\.[a-z\d]{1,8}|\d{4}-\d\d-\d\d [\d:]+)[)）].*$/i, '');
+      if (!title || title.startsWith('。') || /^(?:https?:\/\/\S+|[`'「]?[^\s]+\.[a-z\d]{1,8}[`'」]?)$/i.test(title)) continue;
+      const firstSentence = title.split('。')[0];
+      const chars = [...firstSentence];
+      return chars.length > 46 ? chars.slice(0, 46).join('') + '…' : firstSentence;
+    }
+  }
+  return '案件 #' + t.key;
+}
+
+function renderCaseHistory(t, newKeys = new Set()) {
+  const history = document.createElement('div');
+  history.className = 'case-history';
+  const start = t.members.find((ev) => lifeKind(ev) === 'start' && eventTime(ev));
+  const summary = document.createElement('p');
+  summary.className = 'muted small case-start';
+  summary.append('開始時刻 ');
+  if (start) {
+    const time = document.createElement('time');
+    time.dateTime = String(pick(start, EVENT_FIELDS.time) || '');
+    time.textContent = formatTime(eventTime(start));
+    summary.append(time);
+  } else summary.append('記録なし');
   const list = document.createElement('ol');
   list.className = 'timeline sns thread-members';
-  const expanded = state.expandedThreads.has(t.key);
-  const COLLAPSE_AT = 6;
-  let members = t.members;
-  let hiddenCount = 0;
-  if (!expanded && members.length > COLLAPSE_AT) {
-    hiddenCount = members.length - 4;
-    members = [members[0], ...members.slice(-3)];
-  }
-  members.forEach((ev, i) => {
-    const kind = norm(pick(ev, EVENT_FIELDS.type));
-    if (LIFECYCLE_KINDS.includes(lifeKind(ev)) && ev !== t.root) {
-      list.appendChild(lifecycleRow(ev));
-    } else {
-      const li = renderEventItem(ev, newKeys.has(eventKey(ev)));
-      if (ev !== t.root) li.classList.add('reply');
-      if (kind === 'done') li.classList.add('done-report');
-      list.appendChild(li);
-    }
-    if (i === 0 && hiddenCount > 0) {
-      const more = document.createElement('li');
-      more.className = 'thread-more';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn-ghost small';
-      btn.textContent = `ほか${hiddenCount}件を表示`;
-      btn.addEventListener('click', () => { state.expandedThreads.add(t.key); renderTimeline(); });
-      more.appendChild(btn);
-      list.appendChild(more);
-    }
-  });
-  if (st.successor) list.appendChild(successorRow(st.successor)); // 別スレッドにある後続の根拠
-  card.appendChild(list);
-
-  const waitingEv = awaitingReply(t.members);
-  if (waitingEv && (isFromRetsu(t.root) || t.project)) {
-    card.appendChild(waitingIndicator(waitingEv, '結'));
-  }
-  return card;
+  list.replaceChildren(...t.members.map((ev) => renderEventItem(ev, newKeys.has(eventKey(ev)))));
+  history.append(summary, list);
+  return history;
 }
+
 function renderTimeline(newKeys = new Set()) {
   const ol = $('#timeline');
+  const focusKey = document.activeElement?.matches('#timeline .thread-summary-link')
+    ? document.activeElement.closest('.thread-card').dataset.thread : null;
   const shared = buildSnsThreads();
-  const threads = shared.filter((t) => state.timelineFilter === 'all' || t.members.some((e) => eventMatchesFilter(e)));
-  ol.replaceChildren(...threads.map(renderThreadSummary));
+  const cases = buildCases(shared);
+  const threads = cases.filter((t) => state.timelineFilter === 'all' || t.members.some((e) => eventMatchesFilter(e)));
+  ol.replaceChildren(...threads.map((t) => renderThreadSummary(t, newKeys)));
+  if (focusKey) ol.querySelector('[data-thread="' + cssKey(focusKey) + '"] .thread-summary-link')?.focus({ preventScroll: true });
   $('#timeline-empty').hidden = threads.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
   renderMeetings(shared);
   if (state.officePage === 'schedule') renderCalendar();
-  renderPending(shared);
-  if (state.threadDetail) renderOpenThread(shared, newKeys);
-  if ($('#search-dialog').open) renderOfficeSearch();
+  renderPending(cases);
+  if ($('#thread-dialog').open) renderOpenThread(cases, newKeys);
   renderProjects();
 }
 
@@ -1481,62 +1293,13 @@ function isFromRetsu(ev) {
   return !!p && p.slug === 'retsu';
 }
 
-/**
- * 社長あてスレッドを組み立てる。
- * 投稿から親をたどり、いちばん上にある社長あてマーカー（旧【社長室】／【判断待ち】等）付き投稿を起点とする
- * （起点への返信はマーカーが無くてもスレッドに含める）。
- */
-function buildDecisionThreads() {
-  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
-  const parentOf = (ev) => {
-    const pid = pick(ev, EVENT_FIELDS.parent);
-    if (pid === undefined || pid === null) return null;
-    const p = byKey.get(String(pid));
-    return p && p !== ev ? p : null;
-  };
-  const threads = new Map(); // rootKey -> { root, members[] }
-  for (const ev of state.events) {
-    if (!isSharedEvent(ev, byKey)) continue;
-    let root = null;
-    let cur = ev;
-    const seen = new Set();
-    while (cur && !seen.has(cur)) {
-      seen.add(cur);
-      if (parseEvent(cur).room) root = cur;
-      cur = parentOf(cur);
-    }
-    if (!root) continue;
-    const rk = eventKey(root);
-    if (!threads.has(rk)) threads.set(rk, { root, members: [] });
-    threads.get(rk).members.push(ev);
-  }
-  const list = [];
-  for (const t of threads.values()) {
-    const sorted = t.members.slice().sort((a, b) => eventTime(a) - eventTime(b));
-    const replies = sorted.filter((e) => e !== t.root);
-    // 判断待ち：判断マーカー付きの投稿のあと、社長（れつ）の返信がまだ無いもの
-    // （時刻順に見て、最後の社長返信より後に判断依頼が残っていれば判断待ち）
-    let pendingAt = null;
-    for (const e of sorted) {
-      if (isFromRetsu(e)) pendingAt = null;
-      else if (parseEvent(e).decision && pendingAt === null) pendingAt = eventTime(e) || 1;
-    }
-    list.push({ root: t.root, replies, pending: pendingAt !== null, pendingAt });
-  }
-  return list;
-}
-
 function renderPending(threads) {
-  const decisionKeys = new Set(buildDecisionThreads().filter((t) => t.pending).map((t) => eventKey(t.root)));
-  const pending = threads.flatMap((t) => {
-    if (t.members.some((ev) => decisionKeys.has(eventKey(ev)))) return [{ ...t, pendingLabel: '判断待ち' }];
-    return threadStateLabel(t).label === '要確認' ? [{ ...t, pendingLabel: '要確認' }] : [];
-  });
+  const pending = threads.filter((t) => ['waiting', 'blocked'].includes(t.status.cls));
   const list = $('#pending-list');
   list.replaceChildren(...pending.map((t) => {
     const li = document.createElement('li');
-    const title = t.pendingLabel + ' · ' + sideThreadTitle(t.root);
-    li.append(officeButton(title, () => gotoSnsThread(t.key)));
+    const title = t.status.label + ' · ' + t.title;
+    li.append(officeButton(title, () => revealCase(t)));
     return li;
   }));
   if (!pending.length) {
@@ -1549,191 +1312,11 @@ function renderPending(threads) {
   const badge = $('#pending-badge');
   badge.textContent = pending.length;
   badge.hidden = pending.length === 0;
+  const label = '判断待ち・要確認' + (pending.length ? ' ' + pending.length + '件' : '');
+  $('#office-pending').setAttribute('aria-label', label);
+  $('#office-pending').title = label;
 }
 
-/* メンションバーから社長用入力窓へ */
-function insertMention(name) {
-  const ta = $('#sns-input');
-  if (!ta) return;
-  const start = ta.selectionStart;
-  const end = ta.selectionEnd;
-  const mention = `@${name}`;
-  const left = ta.value.slice(0, start);
-  const right = ta.value.slice(end);
-  ta.focus();
-  if (!right && left.trimEnd().split(/\s+/).at(-1) === mention) {
-    if (!/\s$/.test(ta.value)) ta.setRangeText(' ', end, end, 'end');
-    else ta.setSelectionRange(ta.value.length, ta.value.length);
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
-    return;
-  }
-  const prefix = left && !/\s$/.test(left) ? ' ' : '';
-  ta.setRangeText(prefix + mention + ' ', start, end, 'end');
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
-/* ---------- 投稿フォーム（ホームの社長用入力窓） ---------- */
-/* 投稿は employee_id='retsu'、kind='message'、マーカーなし */
-const COMPOSERS = {
-  sns: {
-    input: '#sns-input', send: '#sns-send', error: '#sns-error', ctx: '#reply-context',
-    file: '#sns-file', attach: '#sns-attach', files: '#sns-files',
-    replyTo: null, pending: [],
-  },
-};
-
-/* 社長（れつ）の投稿・返信 */
-function setReplyTo(ev, actorName) {
-  const c = COMPOSERS.sns;
-  const ctx = $(c.ctx);
-  if (!ev) {
-    c.replyTo = null;
-    if (ctx) { ctx.hidden = true; ctx.textContent = ''; }
-    return;
-  }
-  $('#thread-dialog').close();
-  showOfficePage('home');
-  c.replyTo = eventKey(ev);
-  if (ctx) {
-    const excerpt = parseEvent(ev).body.slice(0, 40);
-    ctx.textContent = `${actorName || ''}への返信中：「${excerpt}…」（クリックで解除）`;
-    ctx.hidden = false;
-  }
-  const ta = $(c.input);
-  if (ta) ta.focus();
-}
-
-function showComposeError(c, msg, detail) {
-  const errEl = $(c.error);
-  if (!errEl) return;
-  errEl.textContent = msg || '';
-  errEl.title = detail || '';
-  errEl.hidden = !msg;
-  if (detail) console.warn('[compose]', detail);
-}
-
-function renderPendingFiles(c) {
-  const box = $(c.files);
-  if (!box) return;
-  box.replaceChildren(...c.pending.map((item, i) => {
-    const chip = document.createElement('span');
-    chip.className = 'att-pending';
-    const label = document.createElement('span');
-    label.append(iconSvg('attach_file'), document.createTextNode(item.file.name));
-    label.title = item.file.name;
-    const rm = document.createElement('button');
-    rm.type = 'button';
-    rm.className = 'icon-btn';
-    rm.appendChild(iconSvg('close'));
-    rm.setAttribute('aria-label', `${item.file.name} を外す`);
-    rm.addEventListener('click', () => { c.pending.splice(i, 1); renderPendingFiles(c); });
-    chip.append(label, rm);
-    return chip;
-  }));
-  box.hidden = c.pending.length === 0;
-}
-
-/** 保存用のファイル名（英数字のみ）。元の名前は URL の # 以降に残し、表示に使う */
-async function uploadAttachment(file) {
-  const extMatch = file.name.match(/\.[A-Za-z0-9]{1,8}$/);
-  const ext = extMatch ? extMatch[0].toLowerCase() : '';
-  let base = file.name.slice(0, file.name.length - ext.length).normalize('NFKC')
-    .replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[_.-]+|[_.-]+$/g, '').slice(0, 60);
-  if (!/[A-Za-z0-9]/.test(base)) base = 'file';
-  const now = new Date();
-  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const safeName = `${base}${ext}`;
-  const path = `${ym}/${id}-${safeName}`;
-  const { error } = await sb.storage.from(ATTACH_BUCKET).upload(path, file, {
-    cacheControl: '3600', upsert: false, contentType: file.type || undefined,
-  });
-  if (error) throw error;
-  const { data } = sb.storage.from(ATTACH_BUCKET).getPublicUrl(path);
-  let url = data.publicUrl;
-  if (safeName !== file.name) url += `#${encodeURIComponent(file.name)}`;
-  return url;
-}
-
-async function submitComposer(c) {
-  const ta = $(c.input);
-  const btn = $(c.send);
-  if (!ta || !btn || btn.disabled) return;
-  const text = ta.value.trim();
-  if (!text && !c.pending.length) return;
-  const label = btn.textContent;
-  btn.disabled = true;
-  showComposeError(c, '');
-  const mark = voiceSendMark(ta); // event 395
-  try {
-    // 1) 添付をアップロード（成功した分は覚えておき、投稿だけ失敗しても再送で二重アップロードしない）
-    for (const item of c.pending) {
-      if (item.url) continue;
-      btn.textContent = 'ファイル送信中…';
-      try {
-        item.url = await uploadAttachment(item.file);
-      } catch (e) {
-        showComposeError(c, `「${item.file.name}」を送れませんでした。もう一度お試しください。続く場合はうららに伝えてください。`, e && e.message);
-        return;
-      }
-    }
-    // 2) 本文の末尾に「📎 <URL>」行を足して投稿
-    btn.textContent = '投稿中…';
-    const lines = c.pending.map((item) => `📎 ${item.url}`);
-    let body = text;
-    if (lines.length) body = (body ? `${body}\n` : '') + lines.join('\n');
-    const payload = { employee_id: 'retsu', kind: 'message', text: body };
-    if (c.replyTo) payload.parent_id = Number(c.replyTo);
-    const { error } = await sb.from(EVENTS_TABLE).insert(payload);
-    if (error) {
-      showComposeError(c, '投稿できませんでした。時間をおいてもう一度お試しください。続く場合はうららに伝えてください。', error.message);
-      return;
-    }
-    clearSentInput(ta, text, mark);
-    c.pending = [];
-    renderPendingFiles(c);
-    setReplyTo(null, '');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = label;
-  }
-}
-
-function setupComposer(c) {
-  const btn = $(c.send);
-  const ta = $(c.input);
-  if (!btn || !ta) return;
-  enhanceComposerInput(ta);
-  const ctx = $(c.ctx);
-  if (ctx) ctx.addEventListener('click', () => setReplyTo(null, ''));
-  btn.addEventListener('click', () => submitComposer(c));
-  const fileInput = $(c.file);
-  const attachBtn = $(c.attach);
-  if (fileInput && attachBtn) {
-    attachBtn.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', () => {
-      const tooBig = [];
-      for (const f of fileInput.files) {
-        if (f.size > ATTACH_MAX_BYTES) tooBig.push(f.name);
-        else c.pending.push({ file: f, url: null });
-      }
-      fileInput.value = '';
-      renderPendingFiles(c);
-      showComposeError(c, tooBig.length ? `大きすぎて添付できません（50MBまで）：${tooBig.join('、')}` : '');
-    });
-  }
-}
-
-function setupCompose() {
-  setupComposer(COMPOSERS.sns);
-}
-
-/* ---------- 予定（月／週カレンダー。task 371） ----------
- * 日付はすべて Asia/Tokyo（JST）の「YYYY-MM-DD」キーで扱い、ブラウザのタイムゾーンに依存しない。
- * キー同士の計算は UTC の Date（Date.UTC）上で行う（夏時間・端末TZの影響を受けない）。
- * 予定の種類: meeting=会議（定例）／publish=投稿・公開（確認済みの個別予約）／slot=定例投稿枠（確定予約ではない）。
- * 実績（会議記録・タスク開始/完了）は取得済みの company_events から選択日の詳細にだけ出す（セルは予定中心）。
- */
 const CAL_TZ = 'Asia/Tokyo';
 const CAL_WD = ['日', '月', '火', '水', '木', '金', '土'];
 const CAL_KINDS = {
@@ -1867,7 +1450,10 @@ function calItemEl(it, compact) {
   const n = document.createElement('span');
   n.className = 'cal-item-title';
   n.textContent = it.title;
-  el.append(t, n);
+  const mark = document.createElement('span');
+  mark.className = 'cal-swatch';
+  mark.setAttribute('aria-hidden', 'true');
+  el.append(mark, t, n);
   return el;
 }
 function calSelect(key) {
@@ -2182,8 +1768,6 @@ async function loadAll() {
     else events = retry.data;
   }
   if (events) {
-    successorCache = null;
-    openTaskCache = null;
     state.events = [...events].sort((a, b) => eventTime(b) - eventTime(a)).slice(0, EVENTS_LIMIT);
     state.eventIds = new Set(state.events.map(eventKey));
   }
@@ -2219,8 +1803,6 @@ function handleEmployeeChange(payload) {
 }
 
 function handleEventChange(payload) {
-  successorCache = null;
-  openTaskCache = null;
   if (payload.eventType === 'DELETE') {
     const key = payload.old && payload.old.id !== undefined ? String(payload.old.id) : null;
     if (!key) return;
@@ -2315,11 +1897,11 @@ function leaveOffice() {
   state.events = [];
   state.eventIds = new Set();
   state.firstLoadDone = false;
+  state.expandedThreads.clear();
   $('#office-view').hidden = true;
   $('#logout-btn').hidden = true;
   showSideNav(false);
   $('#thread-dialog').close();
-  $('#search-dialog').close();
   closeDetail();
   $('#login-view').hidden = false;
 }
@@ -2366,8 +1948,8 @@ function setupTheme() {
     if (current === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', current);
     const themeUse = $('#theme-icon use'); if (themeUse) themeUse.setAttribute('href', `#icon-${icons[current]}`);
-    $('#theme-label').textContent = labels[current];
     $('#theme-toggle').setAttribute('aria-label', `テーマ切替（現在: ${labels[current]}）`);
+    $('#theme-toggle').title = $('#theme-toggle').getAttribute('aria-label');
     try {
       if (current === 'auto') localStorage.removeItem('office-theme');
       else localStorage.setItem('office-theme', current);
@@ -2459,84 +2041,9 @@ function buildPjThreads() {
   list.sort((a, b) => b.lastAt - a.lastAt);
   return list;
 }
-async function postProjectMessage(slug, rootKey, text) {
-  const payload = rootKey
-    ? { employee_id: 'retsu', kind: 'message', text, parent_id: Number(rootKey) }
-    : { employee_id: 'retsu', kind: 'message', text: `【PJ:${slug}】\n${text}` };
-  const { data, error } = await sb.from(EVENTS_TABLE).insert(payload).select('id').single();
-  if (error) throw error;
-  return data && data.id;
-}
-function pjComposer(slug, rootKey, placeholder) {
-  const wrap = document.createElement('div');
-  wrap.className = 'pj-composer';
-  const draftKey = rootKey ? `reply-${rootKey}` : `new-${slug}`;
-  const ta = document.createElement('textarea');
-  ta.rows = 2;
-  ta.maxLength = 4000;
-  ta.placeholder = placeholder;
-  ta.id = `pj-input-${draftKey}`;
-  ta.value = state.pjDrafts[draftKey] || '';
-  ta.addEventListener('input', () => { if (ta.value) state.pjDrafts[draftKey] = ta.value; else delete state.pjDrafts[draftKey]; });
-  enhanceComposerInput(ta);
-  const mic = document.createElement('button');
-  mic.type = 'button';
-  mic.className = 'mic-btn icon-btn';
-  mic.appendChild(iconSvg('mic'));
-  mic.setAttribute('aria-label', '音声入力');
-  mic.title = '音声入力';
-  mic.dataset.voiceTarget = ta.id;
-  const send = document.createElement('button');
-  send.type = 'button';
-  send.className = 'pj-send';
-  send.textContent = rootKey ? '返信・指示する' : '話題を立てる';
-  const err = document.createElement('p');
-  err.className = 'banner banner-error';
-  err.hidden = true;
-  send.addEventListener('click', async () => {
-    const text = ta.value.trim();
-    if (!text || send.disabled) return;
-    send.disabled = true;
-    err.hidden = true;
-    const mark = voiceSendMark(ta); // event 395
-    try {
-      const id = await postProjectMessage(slug, rootKey, text);
-      // event 395: 再描画に頼らず、この入力欄自体を空にする（Safari/iPhone はボタンを押してもフォーカスが入力欄に残るため、
-      // 「入力中は再描画しない」ガードで欄が作り直されず、送信済みの文が残っていた）
-      clearSentInput(ta, text, mark);
-      delete state.pjDrafts[draftKey];
-      if (!rootKey && id) state.pjOpenThread = String(id);
-      await loadAll();
-      renderProjects({ keepFocus: true }); // 入力欄にフォーカスが残っていても一覧を更新する（録音中は従来どおり保留）
-    } catch (e) {
-      err.textContent = '送信できませんでした。時間をおいてもう一度お試しください。';
-      err.hidden = false;
-      console.warn('[project]', e && e.message);
-    } finally {
-      send.disabled = false;
-    }
-  });
-  const row = document.createElement('div');
-  row.className = 'pj-composer-row';
-  row.append(mic, send);
-  wrap.append(ta, row, err);
-  setupVoiceButton(mic);
-  return wrap;
-}
-function renderProjects(opts = {}) {
+function renderProjects() {
   const box = $('#project-list');
   if (!box) return;
-  // 入力中は再描画でフォーカス・下書きを壊さない（keepFocus のときは作り直したあと同じ入力欄へフォーカスを戻す）
-  const active = document.activeElement;
-  const typing = !!(active && box.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT'));
-  // 音声入力中も再描画しない（録音中のマイクボタンと入力欄を作り直すと、録音が宙に浮いて文字が消える）
-  if ((typing && !opts.keepFocus) || (activeVoice && box.contains(activeVoice.btn))) {
-    state.pjRenderDeferred = true; // 入力欄から離れた・録音を止めたときに描き直す（event 395）
-    return;
-  }
-  state.pjRenderDeferred = false;
-  const refocusId = typing ? active.id : '';
-  const sel = typing ? { a: active.selectionStart, b: active.selectionEnd, top: active.scrollTop } : null;
   const employees = buildEmployees();
   const pjThreads = buildPjThreads();
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
@@ -2603,7 +2110,7 @@ function renderProjects(opts = {}) {
     if (!threads.length) {
       const none = document.createElement('p');
       none.className = 'muted small';
-      none.textContent = 'まだありません。下の欄から話題を立てると、結が担当へ割り当ててこのスレッドで進みます。';
+      none.textContent = 'プロジェクトの話題はまだありません。';
       card.appendChild(none);
     }
     for (const t of threads) {
@@ -2633,553 +2140,25 @@ function renderProjects(opts = {}) {
         const ol = document.createElement('ol');
         ol.className = 'timeline sns thread-members';
         for (const m of t.members) {
-          const kind = norm(pick(m, EVENT_FIELDS.type));
-          if (LIFECYCLE_KINDS.includes(kind) && m !== t.root) ol.appendChild(lifecycleRow(m));
-          else {
-            const li = renderEventItem(m, false);
-            if (m !== t.root) li.classList.add('reply');
-            if (kind === 'done') li.classList.add('done-report');
-            ol.appendChild(li);
-          }
+          const li = renderEventItem(m, false);
+          if (m !== t.root) li.classList.add('reply');
+          if (lifeKind(m) === 'done') li.classList.add('done-report');
+          ol.appendChild(li);
         }
         wrap.appendChild(ol);
         const waitingEv = awaitingReply(t.members);
         if (waitingEv) wrap.appendChild(waitingIndicator(waitingEv, '結'));
-        wrap.appendChild(pjComposer(proj.slug, t.key, 'この話題に返信・指示する（結が担当へ割り当てます）'));
       }
       card.appendChild(wrap);
     }
-    card.appendChild(pjComposer(proj.slug, null, `「${proj.name}」の新しい話題・指示を書く`));
     return card;
   });
   box.replaceChildren(...cards);
-  if (refocusId) {
-    const again = document.getElementById(refocusId);
-    if (again) {
-      try { again.focus({ preventScroll: true }); } catch (e) { again.focus(); }
-      try {
-        const len = again.value.length;
-        again.setSelectionRange(Math.min(sel.a ?? len, len), Math.min(sel.b ?? len, len));
-        again.scrollTop = sel.top;
-      } catch (e) { /* 選択位置を戻せない要素 */ }
-    }
-  }
-}
-// 保留していたプロジェクト一覧の再描画を、入力欄から離れた・録音を止めたときに行う（event 395）
-// keepFocus=true：録音停止直後など、入力欄にフォーカスがあっても描き直す（フォーカス・カーソル位置は戻す）
-function flushDeferredProjects(keepFocus) {
-  if (!state.pjRenderDeferred) return;
-  setTimeout(() => {
-    if (!state.pjRenderDeferred) return;
-    const a = document.activeElement;
-    if (keepFocus && a && a.tagName === 'TEXTAREA' && a._composing) return; // 日本語の変換中は壊さない
-    renderProjects({ keepFocus: !!keepFocus });
-  }, 0);
-}
-document.addEventListener('focusout', (ev) => {
-  const box = document.getElementById('project-list');
-  if (box && ev.target && box.contains(ev.target)) flushDeferredProjects();
-});
-
-/* ---------- 音声入力（Web Speech API、ブラウザ標準機能のみ） ----------
- * event 384: 無音・一時エラー・ブラウザ都合で認識が終わっても、ユーザーが止めるまで自動で再開する。
- * - 致命的エラー（権限拒否・非対応・マイク無し）では再開しない。短時間の連続失敗は遅延を伸ばし、上限で止める。
- * - 認識セッションごとに results を先頭から組み立て直す（resultIndex に頼らない）。
- *   WebKit では終了時までに final になった結果だけを次のセッションへ持ち越す。
- * - 句読点は足さない。英数字どうしが接するときだけ半角空白を入れる。
- * 音声はブラウザ標準の音声認識（Chrome は Google、Safari は Apple のサービス）で処理され、このアプリから他所へは送らない。 */
-const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
-const VOICE_UA = navigator.userAgent || '';
-// iOS の全ブラウザと macOS Safari（WebKit）。continuous=true が不安定なため、1発話ごとに終わらせて自動再開でつなぐ
-const VOICE_WEBKIT_ONLY = /iP(hone|ad|od)/.test(VOICE_UA)
-  || (/Macintosh/.test(VOICE_UA) && navigator.maxTouchPoints > 1)
-  || (/Safari\//.test(VOICE_UA) && !/(Chrome|Chromium|CriOS|Edg|OPR|Android)/.test(VOICE_UA));
-const VOICE_FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture', 'bad-grammar']);
-const VOICE_ERROR_TEXT = {
-  'not-allowed': 'マイクの使用が許可されていません（ブラウザの設定で許可してください）',
-  'service-not-allowed': 'このブラウザでは音声認識が使えません',
-  'language-not-supported': '日本語の音声認識に対応していません',
-  'audio-capture': 'マイクが見つかりません',
-  'bad-grammar': '音声認識を開始できませんでした',
-};
-const VOICE_MAX_QUICK_FAILS = 6;      // 何も認識できないまま短時間で終わる失敗がこれだけ続いたら止める
-const VOICE_SILENCE_STOP_MS = 90000;  // 認識結果が一度も来ないまま、これだけ経ったら止める（席を外したとき用）
-let activeVoice = null;               // 同時に動かすのは1つだけ（Chrome は2つ目を開始すると1つ目を中断する）
-const voiceCtl = new Map();           // 入力欄の id → その欄のマイクの制御（送信後のリセット用、event 395）
-
-/* ---------- 入力欄の補助（event 395）----------
- * 1) 末尾への自動追従：音声の追記・末尾での手入力のたびに末尾までスクロールする。
- *    ユーザーが自分で上へスクロールして読んでいる間は追従しない（末尾付近へ戻すと追従を再開）。
- *    長くなったら入力欄の高さを一定まで自動で伸ばす（画面の40%・最大260px。それ以上は欄の中でスクロール）。
- * 2) 送信後の書き戻し防止：送信成功時に欄を空にし、その欄の音声入力の土台もリセットする。
- *    さらに数秒間、送信済みの文が（音声認識の遅れて届く結果・日本語入力の確定・OSの音声入力などで）
- *    欄へ戻ってきたら取り除く。 */
-const SENT_GUARD_MS = 6000;
-const FOLLOW_SLACK_PX = 24;
-function composerMaxHeight() {
-  // スマホでキーボードが出ている間は見えている領域（visualViewport）を基準にする
-  const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-  return Math.min(Math.round(vh * 0.4), 260);
-}
-function fitComposerHeight(ta) {
-  if (!ta || !ta.isConnected || !ta.getClientRects().length) return;
-  const prevTop = ta.scrollTop;
-  if (!ta.value) { ta.style.height = ''; return; }
-  ta.style.height = '';
-  const cs = getComputedStyle(ta);
-  const px = (k) => parseFloat(cs[k]) || 0;
-  const border = px('borderTopWidth') + px('borderBottomWidth');
-  const pad = px('paddingTop') + px('paddingBottom');
-  const baseOuter = ta.offsetHeight;            // CSS どおりの高さ（枠線込み）
-  const contentOuter = ta.scrollHeight + border; // 中身すべてを見せる高さ（枠線込み）
-  if (contentOuter > baseOuter + 1) {
-    const outer = Math.min(contentOuter, Math.max(baseOuter, composerMaxHeight()));
-    ta.style.height = `${cs.boxSizing === 'border-box' ? outer : outer - border - pad}px`;
-  }
-  ta.scrollTop = prevTop;
-}
-function scrollComposerToEnd(ta) {
-  if (!ta) return;
-  ta.scrollTop = ta.scrollHeight;
-}
-// 欄の内容が変わったあとに呼ぶ。fromVoice=true は音声の追記（キャレット位置に関係なく末尾へ）
-function followComposer(ta, fromVoice) {
-  if (!ta || !ta.isConnected) return;
-  fitComposerHeight(ta);
-  if (ta._userScrolledUp) return; // 自分で上へスクロールして読んでいる最中は邪魔しない
-  const caretAtEnd = ta.selectionEnd === ta.value.length;
-  if (fromVoice || caretAtEnd) scrollComposerToEnd(ta);
-}
-function applySentGuard(ta) {
-  const g = ta && ta._sentGuard;
-  if (!g) return false;
-  if (Date.now() > g.until) { ta._sentGuard = null; return false; }
-  const v = ta.value;
-  const head = v.replace(/^\s+/, '');
-  let next = null;
-  if (g.text && head.startsWith(g.text)) next = head.slice(g.text.length).replace(/^\s+/, '');
-  else if (g.composingAtSend && v.trim() && g.text.endsWith(v.trim())) { next = ''; g.composingAtSend = false; }
-  if (next === null || next === v) return false;
-  ta.value = next;
-  ta.selectionStart = ta.selectionEnd = next.length;
-  return true;
-}
-function enhanceComposerInput(ta) {
-  if (!ta || ta.dataset.composerReady) return;
-  ta.dataset.composerReady = '1';
-  const gesture = () => { ta._gestureAt = Date.now(); };
-  for (const t of ['wheel', 'touchmove', 'pointerdown', 'keydown']) ta.addEventListener(t, gesture, { passive: true });
-  ta.addEventListener('scroll', () => {
-    const fromBottom = ta.scrollHeight - ta.scrollTop - ta.clientHeight;
-    if (fromBottom <= FOLLOW_SLACK_PX) ta._userScrolledUp = false;
-    else if (Date.now() - (ta._gestureAt || 0) < 1500) ta._userScrolledUp = true; // プログラムによるスクロールでは切り替えない
-  }, { passive: true });
-  ta.addEventListener('compositionstart', () => { ta._composing = true; });
-  ta.addEventListener('compositionend', () => {
-    ta._composing = false;
-    // 確定直後に value が反映されるブラウザ差を吸収するため、次のタスクで見る
-    setTimeout(() => { if (applySentGuard(ta)) ta.dispatchEvent(new Event('input', { bubbles: true })); }, 0);
-  });
-  ta.addEventListener('input', (ev) => {
-    if (!ev.isComposing && !ta._composing && applySentGuard(ta)) {
-      ta.dispatchEvent(new Event('input', { bubbles: true })); // 下書き保存などの他の処理にも反映
-      return;
-    }
-    followComposer(ta, !!ta._voiceWriting);
-  });
-  window.addEventListener('resize', () => fitComposerHeight(ta));
-}
-// 送信ボタンを押した時点の音声認識の位置を覚える
-function voiceSendMark(ta) {
-  const c = ta && voiceCtl.get(ta.id);
-  return c ? c.mark() : null;
-}
-// 送信成功時に呼ぶ。欄を空にし、音声入力（録音が続いていても）は空から再開させ、送信済みの文の書き戻しを防ぐ
-function clearSentInput(ta, sentText, mark) {
-  if (!ta) return;
-  const text = String(sentText || '').trim();
-  ta._sentGuard = text ? { text, until: Date.now() + SENT_GUARD_MS, composingAtSend: !!ta._composing } : null;
-  ta.value = '';
-  ta._userScrolledUp = false;
-  const c = voiceCtl.get(ta.id);
-  if (c) c.sent(mark);
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
-  fitComposerHeight(ta);
 }
 
-/* ---------- 録音中の波形（event 395）----------
- * 右から左へ流れる棒グラフ。録音中だけ入力欄の近くに出し、停止で取り除く。
- * - 実音量（real）：PC の Chrome/Edge で、マイク権限が既に「許可」のときだけ、音声認識の開始後に
- *   getUserMedia＋AnalyserNode で音量を読む（音声は端末内で音量計算に使うだけ。保存・送信しない）。
- *   取得できない・失敗したときは疑似に切り替える。
- * - 疑似（pseudo）：iPhone/iPad・Mac の Safari・Android は、音声認識と同時にマイクを別取得すると
- *   認識が止まる・権限確認が二重になるおそれがあるため、マイクを別取得しない。
- *   音声認識のイベント（音を検知・発話開始/終了・認識結果の到着と文字数の増え方）から動きを作る。 */
-const VOICE_IS_MOBILE = /Android|Mobile|iP(hone|ad|od)/i.test(VOICE_UA);
-const VOICE_LEVEL_REAL_OK = !VOICE_WEBKIT_ONLY && !VOICE_IS_MOBILE
-  && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-  && !!(window.AudioContext || window.webkitAudioContext);
-let voiceLevelBlocked = false; // 実音量の取得で問題が出たら、このページでは以後疑似にする
-const WAVE_STEP_MS = 50;       // 1本ぶん流れる間隔
-const WAVE_BAR_PX = 4;         // 1本の幅＋間隔
-
-function createVoiceWave(ta) {
-  const canvas = document.createElement('canvas');
-  canvas.className = 'voice-wave';
-  canvas.setAttribute('aria-hidden', 'true');
-  canvas.dataset.mode = 'pseudo';
-  ta.after(canvas);
-  const w = {
-    canvas, mode: 'pseudo', levels: [], raf: 0, lastPush: 0,
-    target: 0, speaking: false, sound: false, stopped: false,
-    stream: null, ctx: null, analyser: null, buf: null, realSince: 0,
-  };
-  const draw = (now) => {
-    if (w.stopped) return;
-    w.raf = requestAnimationFrame(draw);
-    const cssW = canvas.clientWidth || 300;
-    const cssH = canvas.clientHeight || 28;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-      canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
-    }
-    const n = Math.max(10, Math.floor(cssW / WAVE_BAR_PX));
-    if (!w.lastPush || now - w.lastPush >= WAVE_STEP_MS) {
-      w.lastPush = now;
-      w.levels.push(sampleLevel(w));
-      while (w.levels.length > n) w.levels.shift();
-    }
-    const g = canvas.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, cssW, cssH);
-    const color = getComputedStyle(canvas).color || '#d33';
-    g.fillStyle = color;
-    const mid = cssH / 2;
-    g.globalAlpha = 0.25;
-    g.fillRect(0, mid - 0.5, cssW, 1);
-    g.globalAlpha = 1;
-    // 新しい値ほど右端。古い値は左へ流れて消える
-    for (let i = 0; i < w.levels.length; i++) {
-      const x = cssW - (w.levels.length - i) * WAVE_BAR_PX;
-      const h = Math.max(1.5, w.levels[i] * (cssH - 4));
-      g.fillRect(x, mid - h / 2, WAVE_BAR_PX - 1.5, h);
-    }
-  };
-  w.raf = requestAnimationFrame(draw);
-  return w;
-}
-function sampleLevel(w) {
-  if (w.mode === 'real' && w.analyser) {
-    w.analyser.getByteTimeDomainData(w.buf);
-    let sum = 0;
-    for (let i = 0; i < w.buf.length; i++) { const d = (w.buf[i] - 128) / 128; sum += d * d; }
-    const rms = Math.sqrt(sum / w.buf.length);
-    return Math.min(1, rms * 5);
-  }
-  // 疑似：認識結果が届くと大きく振れ、徐々に減衰。発話中は小さく揺れ続ける
-  w.target *= 0.86;
-  const base = w.speaking ? 0.18 : (w.sound ? 0.1 : 0.03);
-  const lv = Math.max(base * (0.6 + Math.random() * 0.8), w.target * (0.55 + Math.random() * 0.45));
-  return Math.min(1, lv);
-}
-function waveKick(w, newChars) {
-  if (!w || w.mode === 'real') return;
-  w.target = Math.min(1, Math.max(w.target, 0.35 + Math.min(0.6, newChars * 0.06)));
-}
-async function waveTryReal(w) {
-  if (!w || w.stopped || w.mode === 'real' || w.realTried || voiceLevelBlocked || !VOICE_LEVEL_REAL_OK) return;
-  w.realTried = true;
-  try {
-    // 権限が既に許可済みのときだけ（新たな許可ダイアログを出さない＝権限の二重取得をしない）
-    if (!navigator.permissions || !navigator.permissions.query) return;
-    const p = await navigator.permissions.query({ name: 'microphone' });
-    if (!p || p.state !== 'granted' || w.stopped) return;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    if (w.stopped) { stream.getTracks().forEach((t) => t.stop()); return; }
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new Ctx();
-    if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* 疑似のまま */ } }
-    if (ctx.state !== 'running' || w.stopped) { stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); return; }
-    const src = ctx.createMediaStreamSource(stream);
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 512;
-    src.connect(analyser); // 出力（スピーカー）にはつながない
-    Object.assign(w, { stream, ctx, analyser, buf: new Uint8Array(analyser.fftSize), mode: 'real', realSince: Date.now() });
-    w.canvas.dataset.mode = 'real';
-  } catch (e) {
-    // 取得できなければ疑似のまま
-  }
-}
-function stopVoiceWave(w) {
-  if (!w || w.stopped) return;
-  w.stopped = true;
-  cancelAnimationFrame(w.raf);
-  if (w.stream) w.stream.getTracks().forEach((t) => t.stop());
-  if (w.ctx) w.ctx.close().catch(() => {});
-  w.canvas.remove();
-}
-
-function voiceJoin(prev, add) {
-  if (!add) return prev;
-  if (!prev || /\s$/.test(prev) || /^\s/.test(add)) return prev + add;
-  return /[A-Za-z0-9]$/.test(prev) && /^[A-Za-z0-9]/.test(add) ? `${prev} ${add}` : prev + add;
-}
-function voiceCollect(results, from) {
-  let fin = '';
-  let interim = '';
-  for (let i = from; i < results.length; i++) {
-    const r = results[i];
-    const t = (r && r[0] && r[0].transcript) || '';
-    if (r.isFinal) fin = voiceJoin(fin, t);
-    else interim = voiceJoin(interim, t);
-  }
-  return { fin, interim };
-}
-
-function setupVoiceButton(btn) {
-  if (!btn || btn.dataset.voiceReady) return;
-  btn.dataset.voiceReady = '1';
-  if (!SpeechRecognitionCtor) {
-    btn.disabled = true;
-    btn.title = 'このブラウザは音声入力に非対応です';
-    btn.classList.add('mic-unsupported');
-    return;
-  }
-  const targetId = btn.dataset.voiceTarget;
-  const getTa = () => document.getElementById(targetId);
-  let s = null; // 録音中の状態（null = 停止中）
-  let errTimer = null;
-
-  const show = (mode, msg) => {
-    btn.dataset.voiceState = mode;
-    btn.classList.toggle('mic-recording', mode === 'listening' || mode === 'restarting');
-    btn.classList.toggle('mic-active', mode !== 'idle' && mode !== 'error');
-    btn.classList.toggle('mic-restarting', mode === 'restarting');
-    btn.classList.toggle('mic-error', mode === 'error');
-    btn.setAttribute('aria-pressed', mode === 'idle' || mode === 'error' ? 'false' : 'true');
-    const label = {
-      starting: '開始中…',
-      listening: '録音中',
-      restarting: '再開中…',
-      stopping: '停止中…',
-      error: msg || 'エラー',
-    }[mode] || '';
-    if (label) btn.dataset.voiceLabel = label; else delete btn.dataset.voiceLabel;
-    const titles = {
-      idle: msg ? `音声入力（${msg}）` : '音声入力',
-      starting: '音声入力を開始しています…押すと止まります',
-      listening: '録音中…もう一度押すと止まります',
-      restarting: '途切れたので自動で再開しています…押すと止まります',
-      stopping: '停止しています…',
-      error: `音声入力を止めました：${msg || 'エラー'}`,
-    };
-    btn.title = titles[mode];
-    const icon = mode === 'idle' || mode === 'error' ? 'mic' : 'stop';
-    if (btn.dataset.voiceIcon !== icon) { btn.dataset.voiceIcon = icon; btn.replaceChildren(iconSvg(icon)); }
-  };
-
-  // 入力欄へ書く。ユーザーが録音中に入力欄を編集・送信していたら、その内容を新しい土台にする
-  const write = (includeInterim = true) => {
-    const ta = getTa();
-    if (!s || !ta || !s.rec) return;
-    if (ta.value !== s.lastWritten) {
-      s.committed = ta.value;
-      s.needSpace = false;
-      s.consumed = s.writtenLen; // 画面に出ていた分は扱い済みとする（送信済みの文を再度足さない）
-    }
-    const { fin, interim } = s.results ? voiceCollect(s.results, s.consumed) : { fin: '', interim: '' };
-    const spoken = includeInterim ? voiceJoin(fin, interim) : fin;
-    let base = s.committed;
-    if (spoken && s.needSpace && base && !/\s$/.test(base)) base += ' '; // 既存の文の後ろに足すときは従来どおり半角空白1つ
-    const next = spoken ? voiceJoin(base, spoken) : s.committed;
-    if (next !== ta.value) {
-      ta.value = next;
-      ta._voiceWriting = true;
-      try { ta.dispatchEvent(new Event('input', { bubbles: true })); } finally { ta._voiceWriting = false; }
-      followComposer(ta, true); // event 395: 追記のたびに末尾を表示（自分で上へスクロール中は除く）
-    }
-    s.lastWritten = ta.value;
-    s.writtenLen = s.resultsLen;
-  };
-
-  // event 395: 送信時の扱い。mark＝送信ボタンを押した時点の位置。sent＝送信成功後（欄は空にされている）
-  voiceCtl.set(targetId, {
-    mark: () => (s ? { s, seq: s.seq, len: s.resultsLen } : null),
-    sent: (mark) => {
-      if (!s) return;
-      s.committed = '';
-      s.lastWritten = '';
-      s.needSpace = false;
-      // 送信を押した時点までに届いていた結果（未確定で後から確定するものを含む）は送信済みとして二度と書かない
-      s.consumed = (mark && mark.s === s && mark.seq === s.seq) ? Math.max(s.consumed, mark.len) : s.resultsLen;
-      s.writtenLen = s.resultsLen;
-      write(); // 送信を押した後に話した分だけを表示する（通常は空）
-    },
-  });
-
-  // WebKit の短い認識が終わったら、final にならなかったプレビューは次の発話へ持ち越さない。
-  const commitSession = () => {
-    if (!s) return;
-    write(!VOICE_WEBKIT_ONLY);
-    const ta = getTa();
-    if (ta && ta.value !== s.committed) { s.committed = ta.value; s.needSpace = false; }
-    s.lastWritten = ta ? ta.value : s.committed;
-    s.results = null;
-    s.resultsLen = 0;
-    s.writtenLen = 0;
-    s.consumed = 0;
-    s.seq++; // 結果の番号の数え直し（送信時の mark と照合する）
-    s.spokenLen = 0;
-  };
-
-  const finish = (errMsg) => {
-    if (!s) return;
-    const st = s;
-    clearTimeout(st.restartTimer);
-    clearTimeout(st.stopGuard);
-    const rec = st.rec;
-    st.rec = null; // abort や終了後に届いた古いイベントを無視する
-    if (rec) { try { rec.abort(); } catch (e) { /* 既に終了 */ } }
-    stopVoiceWave(st.wave); // 波形は録音停止で消す
-    s = null;
-    if (activeVoice && activeVoice.btn === btn) activeVoice = null;
-    flushDeferredProjects(true); // 録音中に保留したプロジェクト一覧の再描画
-    clearTimeout(errTimer);
-    if (errMsg) {
-      show('error', errMsg);
-      errTimer = setTimeout(() => { if (!s) show('idle', errMsg); }, 5000);
-    } else {
-      show('idle');
-    }
-    const ta = getTa();
-    if (ta && !errMsg) ta.focus();
-  };
-
-  const stop = () => {
-    if (!s) return;
-    s.want = false;
-    clearTimeout(s.restartTimer);
-    if (!s.rec) { finish(); return; }
-    show('stopping');
-    s.stopGuard = setTimeout(() => { commitSession(); finish(); }, 2000); // onend が来ないブラウザ向けの保険
-    try { s.rec.stop(); } catch (e) { finish(); return; } // stop() は最後の確定結果を返してから onend になる
-  };
-
-  const startSession = () => {
-    if (!s || !s.want) return;
-    const rec = new SpeechRecognitionCtor();
-    rec.lang = 'ja-JP';
-    rec.interimResults = true;
-    rec.continuous = !VOICE_WEBKIT_ONLY;
-    rec.maxAlternatives = 1;
-    s.rec = rec;
-    s.sessionStart = Date.now();
-    s.gotResult = false;
-    s.lastError = '';
-    const mine = () => s && s.rec === rec;
-    rec.onstart = () => { if (mine() && s.want) show('listening'); };
-    rec.onaudiostart = () => {
-      if (!mine()) return;
-      if (s.want) show('listening');
-      waveTryReal(s.wave); // PC の Chrome/Edge で権限が許可済みなら実音量に切り替える
-    };
-    // 疑似波形の材料（音を検知・発話中）。対応していないブラウザでは呼ばれないだけ
-    rec.onsoundstart = () => { if (mine() && s.wave) s.wave.sound = true; };
-    rec.onsoundend = () => { if (mine() && s.wave) s.wave.sound = false; };
-    rec.onspeechstart = () => { if (mine() && s.wave) { s.wave.speaking = true; waveKick(s.wave, 0); } };
-    rec.onspeechend = () => { if (mine() && s.wave) s.wave.speaking = false; };
-    rec.onresult = (ev) => {
-      if (!mine()) return;
-      s.results = ev.results;
-      s.resultsLen = ev.results.length;
-      s.gotResult = true;
-      s.quickFails = 0;
-      s.lastHeard = Date.now();
-      if (s.want) show('listening');
-      const all = voiceCollect(ev.results, 0);
-      const spokenLen = voiceJoin(all.fin, all.interim).length;
-      waveKick(s.wave, Math.max(0, spokenLen - (s.spokenLen || 0)));
-      s.spokenLen = spokenLen;
-      write();
-    };
-    rec.onerror = (ev) => {
-      if (!mine()) return;
-      const code = (ev && ev.error) || 'unknown';
-      s.lastError = code;
-      // 実音量のためのマイク取得が認識と競合した疑いがあれば、このページでは以後マイクを別取得しない
-      if (code === 'audio-capture' && s.wave && s.wave.mode === 'real') voiceLevelBlocked = true;
-      if (VOICE_FATAL_ERRORS.has(code)) {
-        const msg = (code === 'not-allowed' && s.restarts > 0)
-          ? '自動再開が許可されませんでした。もう一度マイクを押してください'
-          : VOICE_ERROR_TEXT[code];
-        s.fatal = msg || '音声認識を開始できませんでした';
-        s.want = false;
-      }
-      // no-speech / network / aborted などは onend で自動再開を判断する
-    };
-    rec.onend = () => {
-      if (!mine()) return;
-      commitSession();
-      s.rec = null;
-      if (!s.want) { finish(s.fatal); return; }
-      const now = Date.now();
-      if (now - s.lastHeard > VOICE_SILENCE_STOP_MS) { finish('無音が続いたので停止しました'); return; }
-      const quick = !s.gotResult && (now - s.sessionStart < 1500 || (s.lastError && s.lastError !== 'no-speech'));
-      s.quickFails = quick ? s.quickFails + 1 : 0;
-      if (s.quickFails >= VOICE_MAX_QUICK_FAILS) {
-        finish(s.lastError === 'network' ? 'ネットワークの都合で音声認識が続けられません' : '音声認識を再開できませんでした');
-        return;
-      }
-      // 再開ループを避ける：普段はすぐ（0.15〜0.3秒）、失敗が続くほど長く待つ（最大4秒）
-      const delay = s.quickFails ? Math.min(4000, 300 * 2 ** s.quickFails) : (s.gotResult ? 150 : 300);
-      s.restarts++;
-      if (s.wave) { s.wave.speaking = false; s.wave.sound = false; }
-      show('restarting');
-      s.restartTimer = setTimeout(() => {
-        if (!s || !s.want) return;
-        try { startSession(); } catch (e) { finish('音声認識を再開できませんでした'); }
-      }, delay);
-    };
-    rec.start(); // 例外は呼び出し側で扱う
-  };
-
-  btn.addEventListener('click', () => {
-    if (s) { stop(); return; } // 録音中・開始中・再開中のどれでも、押せば止まる（二重起動しない）
-    const ta = getTa();
-    if (!ta) return;
-    if (activeVoice && activeVoice.btn !== btn) activeVoice.stop();
-    clearTimeout(errTimer);
-    s = {
-      want: true, rec: null, results: null, resultsLen: 0, writtenLen: 0, consumed: 0,
-      committed: ta.value, lastWritten: ta.value, needSpace: !!ta.value,
-      quickFails: 0, restarts: 0, lastHeard: Date.now(), fatal: '',
-      restartTimer: null, stopGuard: null, sessionStart: 0, gotResult: false, lastError: '',
-      seq: 0, spokenLen: 0, wave: null,
-    };
-    activeVoice = { btn, stop };
-    s.wave = createVoiceWave(ta); // event 395: 録音中の波形（右から左へ流れる）
-    ta._userScrolledUp = false;
-    followComposer(ta, true);
-    show('starting');
-    try { startSession(); } catch (e) { finish('音声認識を開始できませんでした'); }
-  });
-}
-// 画面を離れたら止める（裏で録音し続けない）
-document.addEventListener('visibilitychange', () => { if (document.hidden && activeVoice) activeVoice.stop(); });
-function setupVoice() {
-  document.querySelectorAll('.mic-btn[data-voice-target]').forEach(setupVoiceButton);
-}
-
-/* ---------- 起動 ---------- */
-function sideFirstLine(text, n = 60) {
-  return String(text || '').split('\n').map((l) => l.trim()).filter(Boolean)[0]?.slice(0, n) || '';
-}
 function sideActorName(ev) {
   const p = findPerson(pick(ev, EVENT_FIELDS.actor));
   return p ? p.name : displayName(pick(ev, EVENT_FIELDS.actor)) || '';
-}
-function sideThreadTitle(root) {
-  return sideFirstLine(parseEvent(root).body) || `（${kindLabel(norm(pick(root, EVENT_FIELDS.type)))}）`;
 }
 function prefersReducedMotion() {
   return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -3267,55 +2246,77 @@ function renderWeekSummary() {
   $('#week-summary').replaceChildren(...rows);
 }
 
-function renderThreadSummary(t) {
-  const li = document.createElement('li');
-  li.className = 'thread-card thread-summary';
-  const open = officeButton(sideThreadTitle(t.root), () => gotoSnsThread(t.key), 'thread-summary-link');
-  const st = threadStateLabel(t);
+function renderThreadSummary(t, newKeys) {
+  const card = document.createElement('li');
+  card.className = 'thread-card thread-summary';
+  card.dataset.thread = t.key;
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'thread-summary-link';
+  const title = document.createElement('span');
+  title.textContent = t.title;
   const pill = document.createElement('span');
   pill.className = 'status-pill';
-  pill.dataset.status = st.cls;
-  pill.textContent = st.label;
-  const latest = t.members.at(-1);
-  const meta = document.createElement('small');
-  meta.textContent = [sideActorName(latest), formatTime(t.lastAt), sideFirstLine(parseEvent(latest).body, 90)].filter(Boolean).join(' · ');
-  const project = PROJECTS.find((p) => p.slug === t.project);
-  if (project) {
-    const label = document.createElement('small');
-    label.textContent = project.name;
-    open.prepend(label);
+  pill.dataset.status = t.status.cls;
+  pill.textContent = t.status.label;
+  const chevron = iconSvg('expand_more');
+  const body = document.createElement('div');
+  body.id = 'case-history-' + t.key;
+  toggle.setAttribute('aria-controls', body.id);
+  toggle.append(title, pill, chevron);
+  card.append(toggle, body);
+
+  function setExpanded(expanded) {
+    toggle.setAttribute('aria-expanded', String(expanded));
+    body.hidden = !expanded;
+    if (expanded && !body.firstChild) body.append(renderCaseHistory(t, newKeys));
   }
-  open.append(meta);
-  li.append(open, pill);
-  return li;
+  setExpanded(state.expandedThreads.has(t.key));
+  toggle.addEventListener('click', () => {
+    const expanded = !state.expandedThreads.has(t.key);
+    if (expanded) state.expandedThreads.add(t.key);
+    else state.expandedThreads.delete(t.key);
+    setExpanded(expanded);
+  });
+  return card;
+}
+
+function revealCase(t) {
+  if (state.timelineFilter !== 'all' && !t.members.some(eventMatchesFilter)) {
+    $('#tl-filters [data-filter=all]').click();
+  }
+  const toggle = $('#timeline [data-thread="' + cssKey(t.key) + '"] .thread-summary-link');
+  if (!toggle) return;
+  if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+  toggle.focus({ preventScroll: true });
+  navScrollTo(toggle.closest('.thread-card'));
 }
 
 function renderOpenThread(threads, newKeys = new Set()) {
-  const t = threads.find((item) => item.key === state.threadDetail);
+  const t = threads.find((item) => item.members.some((ev) => eventKey(ev) === state.threadDetail));
   if (!t) {
     $('#thread-dialog').close();
     $('#thread-detail').replaceChildren();
     return;
   }
-  $('#thread-detail').replaceChildren(renderThreadCard(t, newKeys));
+  $('#thread-title').textContent = t.title;
+  $('#thread-detail').replaceChildren(renderCaseHistory(t, newKeys));
 }
 
 function gotoSnsThread(key) {
-  const threads = buildSnsThreads();
-  const t = threads.find((item) => item.members.some((e) => eventKey(e) === key));
-  if (!t) return;
-  state.threadDetail = t.key;
-  renderOpenThread(threads);
+  const cases = buildCases(buildSnsThreads());
+  if (!cases.some((t) => t.members.some((ev) => eventKey(ev) === key))) return;
+  state.threadDetail = key;
+  renderOpenThread(cases);
   if (!$('#thread-dialog').open) $('#thread-dialog').showModal();
 }
 
-function gotoProject(slug, key = null) {
+function gotoProject(slug) {
   state.project = slug;
-  state.pjOpenThread = key;
+  state.pjOpenThread = null;
   showOfficePage('projects');
   renderProjects();
   window.scrollTo(0, 0);
-  if (key) afterPaint(() => navScrollTo($('#project-list [data-thread="' + cssKey(key) + '"]')));
 }
 
 function gotoMeeting(key) {
@@ -3328,35 +2329,6 @@ function gotoMeeting(key) {
 
 function listedMeetings(threads = buildSnsThreads()) {
   return threads.filter((t) => MEETING_TAGS.includes(eventTag(t.root)) && pick(t.root, EVENT_FIELDS.parent) == null);
-}
-
-function renderOfficeSearch() {
-  const query = $('#office-query').value.trim().toLowerCase();
-  const matches = (text) => text.toLowerCase().includes(query);
-  const results = $('#search-results');
-  const actions = [];
-  const search = $('#search-dialog');
-  const add = (title, go) => actions.push(officeButton(title, () => { search.close(); go(); }));
-  if (query) {
-    for (const p of PROJECTS) {
-      if (matches([p.name, p.owners, p.goal].join(' '))) add(p.name, () => gotoProject(p.slug));
-    }
-    const threads = buildSnsThreads();
-    const meetingKeys = new Set(listedMeetings(threads).map((t) => t.key));
-    for (const t of threads) {
-      if (!t.members.some((ev) => {
-        const parsed = parseEvent(ev);
-        return matches([parsed.body, parsed.tag, sideActorName(ev), ...parsed.attachments.map((file) => file.name)].join(' '));
-      })) continue;
-      add(sideThreadTitle(t.root), () => {
-        if (meetingKeys.has(t.key)) gotoMeeting(t.key);
-        else if (t.project) gotoProject(t.project, t.key);
-        else gotoSnsThread(t.key);
-      });
-    }
-  }
-  results.replaceChildren(...actions);
-  if (!actions.length) results.textContent = query ? '一致する結果はありません。' : '検索語を入力してください。';
 }
 
 function setDrawer(open) {
@@ -3405,11 +2377,6 @@ function setupOfficeNavigation() {
     $('#pending-box').focus({ preventScroll: true });
     navScrollTo($('#pending-box'));
   });
-  $('#office-search').addEventListener('click', () => {
-    renderOfficeSearch();
-    $('#search-dialog').showModal();
-  });
-  $('#office-query').addEventListener('input', renderOfficeSearch);
   $('#thread-dialog').addEventListener('close', () => {
     if (!$('#thread-dialog').open) state.threadDetail = null;
   });
@@ -3444,8 +2411,6 @@ async function main() {
 
   setupCalendar();
   setupOfficeNavigation();
-  setupCompose();
-  setupVoice();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');
