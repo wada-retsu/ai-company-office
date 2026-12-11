@@ -54,7 +54,7 @@ const ROSTER = [
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
   { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
-  { slug: 'urara', name: 'うらら', role: '秘書', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
+  { slug: 'urara', name: 'うらら', role: '秘書', engine: 'Muse', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
 ];
 
 function engineKind(engine) {
@@ -366,6 +366,36 @@ function renderLeaderStatusFor(p) {
   }
 }
 
+function uraraProfile() {
+  const leader = LEADERS.find((person) => person.slug === 'urara');
+  const row = findLeaderRow(leader.slug) || {};
+  return {
+    ...leader,
+    name: pick(row, EMPLOYEE_FIELDS.name) || leader.name,
+    avatar: pick(row, EMPLOYEE_FIELDS.avatar) || leader.avatar,
+    mbti: pick(row, EMPLOYEE_FIELDS.mbti),
+    personality: pick(row, EMPLOYEE_FIELDS.personality),
+    status: knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))),
+    doing: pick(row, EMPLOYEE_FIELDS.doing),
+    waiting: pick(row, EMPLOYEE_FIELDS.waiting),
+    updated: pick(row, EMPLOYEE_FIELDS.updated),
+  };
+}
+
+function renderMentionBar(members) {
+  $('#sns-mentions').replaceChildren(...members.map((member) => {
+    const name = member.name.split(/[（(]/, 1)[0].trim() || member.name;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', '@' + name + ' を挿入');
+    const label = document.createElement('span');
+    label.textContent = name;
+    button.append(makeAvatar(member.avatar, name), label);
+    button.addEventListener('click', () => insertMention(name));
+    return button;
+  }));
+}
+
 /* ---------- 描画 ---------- */
 function renderEmployees(changedSlug) {
   const employees = buildEmployees();
@@ -380,7 +410,6 @@ function renderEmployees(changedSlug) {
     node.dataset.slug = e.slug;
     node.title = `${e.name}（${e.role}）: ${STATUS_LABELS[e.status]}`;
     const av = makeAvatar(e.avatar, e.name);
-    av.dataset.mention = e.name;
     const dot = document.createElement('span');
     dot.className = 'avatar-status';
     av.appendChild(dot);
@@ -431,6 +460,7 @@ function renderEmployees(changedSlug) {
     { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => engineKind(e.engine) !== 'claude').sort((a, b) => Number(b.slug === 'yui') - Number(a.slug === 'yui')) },
     { label: 'Claude Code', kind: 'claude', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
   ];
+  renderMentionBar([uraraProfile(), ...orgGroups.flatMap((group) => group.members)]);
   org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
     const box = document.createElement('div');
     box.className = 'org-group ' + g.kind;
@@ -630,7 +660,7 @@ function renderCredits(rows, statusRows) {
 
 /* ---------- 社員詳細（タップで開く） ---------- */
 function openDetail(slug) {
-  const e = buildEmployees().find((x) => x.slug === slug);
+  const e = slug === 'urara' ? uraraProfile() : buildEmployees().find((x) => x.slug === slug);
   if (!e) return;
   const overlay = $('#detail-overlay');
   const modal = overlay.querySelector('.modal');
@@ -654,6 +684,8 @@ function openDetail(slug) {
   $('#detail-waiting').textContent = waitingText || '—';
   $('#detail-updated').textContent = e.updated ? `更新: ${formatTime(e.updated)}` : '';
   overlay.hidden = false;
+  modal.scrollTop = 0;
+  $('#detail-close').focus();
 }
 function closeDetail() {
   $('#detail-overlay').hidden = true;
@@ -668,6 +700,7 @@ function setupDetail() {
     const node = ev.target.closest('.org-member');
     if (node && node.dataset.slug) openDetail(node.dataset.slug);
   });
+  $('.org-leader[data-leader="urara"] .profile-trigger').addEventListener('click', () => openDetail('urara'));
   $('#detail-close').addEventListener('click', closeDetail);
   $('#detail-overlay').addEventListener('click', (ev) => {
     if (ev.target === ev.currentTarget) closeDetail();
@@ -880,7 +913,10 @@ function renderEventItem(ev, isNew, opts = {}) {
   const parsed = parseEvent(ev);
 
   const actorRaw = pick(ev, EVENT_FIELDS.actor);
-  const person = findPerson(actorRaw);
+  const actorKey = norm(actorRaw);
+  const dbActorKey = norm(pick(state.employeeRows.get(String(actorRaw)) || {}, EMPLOYEE_FIELDS.key));
+  const person = findPerson(actorRaw) || (actorKey && buildEmployees().find((employee) =>
+    norm(employee.slug) === actorKey || norm(employee.name) === actorKey || norm(employee.slug) === dbActorKey));
   let actorName = 'システム';
   if (person) actorName = person.name;
   else if (actorRaw !== undefined) {
@@ -888,15 +924,29 @@ function renderEventItem(ev, isNew, opts = {}) {
     actorName = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) ? 'メンバー' : s; // 識別番号そのままは出さない
   }
   const tlAv = makeAvatar(person && person.avatar, actorName);
-  if (person && person.slug !== 'retsu') tlAv.dataset.mention = actorName;
-  li.appendChild(tlAv);
+  const profileSlug = person?.slug !== 'retsu' ? person?.slug : null;
+  const profileButton = () => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'profile-trigger';
+    button.setAttribute('aria-label', actorName + 'のプロフィールを開く');
+    button.addEventListener('click', () => openDetail(profileSlug));
+    return button;
+  };
+  if (profileSlug) {
+    const face = profileButton();
+    face.appendChild(tlAv);
+    li.appendChild(face);
+  } else {
+    li.appendChild(tlAv);
+  }
 
   const main = document.createElement('div');
   main.className = 'tl-main';
   const meta = document.createElement('div');
   meta.className = 'tl-meta';
-  const actor = document.createElement('span');
-  actor.className = 'tl-actor';
+  const actor = profileSlug ? profileButton() : document.createElement('span');
+  actor.classList.add('tl-actor');
   actor.textContent = actorName;
   meta.appendChild(actor);
 
@@ -1619,9 +1669,8 @@ function renderPending(newKeys = new Set()) {
   }
 }
 
-/* アイコン・名前クリックでメンションを社長用入力窓（社内SNSタブ最上部）へ */
+/* メンションバーから社長用入力窓へ */
 function insertMention(name) {
-  if (state.currentTab !== 'sns') switchTab('sns');
   const ta = $('#sns-input');
   if (!ta) return;
   const mention = `@${name}`;
@@ -1636,15 +1685,6 @@ function insertMention(name) {
   }
   ta.focus();
   ta.selectionStart = ta.selectionEnd = ta.value.length;
-}
-function setupMentions() {
-  document.addEventListener('click', (ev) => {
-    const el = ev.target.closest('.avatar[data-mention]');
-    if (!el) return;
-    ev.preventDefault();
-    ev.stopPropagation(); // 行クリックの詳細モーダルは開かない（作業内容部分のクリックでは従来どおり開く）
-    insertMention(el.dataset.mention);
-  }, true);
 }
 
 /* ---------- 投稿フォーム（社長用入力窓：社内SNSタブ最上部） ---------- */
@@ -3387,7 +3427,6 @@ async function main() {
   setupSideNav();
   setupTabs();
   setupCompose();
-  setupMentions();
   setupChat();
   setupVoice();
 

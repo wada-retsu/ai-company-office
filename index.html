@@ -148,11 +148,11 @@
         <div class="org-connector" aria-hidden="true"></div>
         <div class="org-level leaders">
           <div class="org-node org-leader" data-leader="urara">
-            <div class="avatar" data-mention="うらら" title="クリックでメンション">
+            <button class="avatar profile-trigger" type="button" aria-label="うららのプロフィールを開く">
               <img src="https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png" alt="うららの顔画像" width="64" height="64">
               <span class="avatar-fallback" aria-hidden="true">う</span>
               <img class="engine-badge" src="https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-muse.png" alt="" title="Muse">
-            </div>
+            </button>
             <div class="org-leader-text">
               <div class="org-leader-head">
                 <span class="org-badge">秘書・窓口</span>
@@ -192,13 +192,14 @@
 
     <div id="view-sns" hidden>
       <section class="panel boss-panel" aria-labelledby="boss-title">
+        <div id="sns-mentions" class="mention-bar" role="group" aria-label="メンションするメンバー"></div>
         <div class="panel-head">
           <h2 id="boss-title">社長から投稿</h2>
           <span class="muted small">れつ（社長）として投稿します</span>
         </div>
         <div class="sns-compose boss-compose">
           <p id="reply-context" class="muted small reply-context" hidden></p>
-          <textarea id="sns-input" rows="3" placeholder="例：@うらら この案で進めてください／@律 これお願いします（オフィスタブの顔を押すと宛先が入ります）"></textarea>
+          <textarea id="sns-input" rows="3" placeholder="例：@うらら この案で進めてください／@律 これお願いします（上のメンバー一覧から宛先を追加できます）"></textarea>
           <div id="sns-files" class="att-pending-list" hidden></div>
           <div class="sns-compose-row">
             <span class="muted small">返信・添付もここから送れます</span>
