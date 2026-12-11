@@ -257,7 +257,7 @@ function buildEmployees() {
     const merged = {
       status: knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))),
       rawStatus: pick(row, EMPLOYEE_FIELDS.status),
-      doing: pick(row, EMPLOYEE_FIELDS.doing) ?? '',
+      doing: employeeDoing(row),
       waiting: pick(row, EMPLOYEE_FIELDS.waiting) ?? '',
       updated: pick(row, EMPLOYEE_FIELDS.updated) ?? null,
       hasRow: true,
@@ -338,7 +338,7 @@ function renderLeaderStatusFor(p) {
   let waitingText = '';
   if (row) {
     status = knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status)));
-    if (status === 'working') doingText = String(pick(row, EMPLOYEE_FIELDS.doing) ?? '').trim();
+    if (status === 'working') doingText = employeeDoing(row);
     if (status === 'waiting') waitingText = displayName(String(pick(row, EMPLOYEE_FIELDS.waiting) ?? '').trim());
   }
 
@@ -373,7 +373,7 @@ function uraraProfile() {
     mbti: pick(row, EMPLOYEE_FIELDS.mbti),
     personality: pick(row, EMPLOYEE_FIELDS.personality),
     status: knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))),
-    doing: pick(row, EMPLOYEE_FIELDS.doing),
+    doing: employeeDoing(row),
     waiting: pick(row, EMPLOYEE_FIELDS.waiting),
     updated: pick(row, EMPLOYEE_FIELDS.updated),
   };
@@ -749,6 +749,10 @@ function parseAttachment(url) {
 
 /** 投稿本文を解析：社長あて/判断マーカー・【タグ】・📎添付を取り出し、表示用の本文を返す */
 const parsedCache = new WeakMap();
+function employeeDoing(row) {
+  return String(pick(row, EMPLOYEE_FIELDS.doing) ?? '').replace(/\[gate:real-screen\]/g, '').trim();
+}
+
 function parseEvent(ev) {
   if (ev && typeof ev === 'object' && parsedCache.has(ev)) return parsedCache.get(ev);
   const raw = pick(ev, EVENT_FIELDS.message);
@@ -767,7 +771,7 @@ function parseEvent(ev) {
   const informational = purposeMarker.test(text);
   text = text.replace(purposeMarker, '');
   // task.py の機械マーカー（[task:NNN] 等。[ref:NNN] は再開時の紐付け用）は表示しない
-  text = text.replace(/\n?\[(?:task|employee|dedupe|ref):[^\]]*\]/g, '').replace(/\s+$/, '');
+  text = text.replace(/\n?\[(?:task|employee|dedupe|ref|gate):[^\]]*\]/g, '').replace(/\s+$/, '');
   for (let guard = 0; guard < 4; guard++) {
     const t = text.replace(/^\s+/, '');
     const d = DECISION_MARKERS.find((mk) => t.startsWith(mk));
@@ -2087,7 +2091,7 @@ function renderProjects() {
     }
     const leaderRow = findLeaderRow('urara');
     if (leaderRow && knownStatus(normalizeStatus(pick(leaderRow, EMPLOYEE_FIELDS.status))) === 'working') {
-      const doing = String(pick(leaderRow, EMPLOYEE_FIELDS.doing) ?? '').trim();
+      const doing = employeeDoing(leaderRow);
       if (doing && projectOfText(doing)?.slug === proj.slug) live.push(`うらら：${doing}`);
     }
     addRow('いま動いている作業', live.length ? live.join('／') : 'なし（待機中）');

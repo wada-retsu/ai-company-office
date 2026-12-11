@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const legacyHarness = path.resolve(root, '../_office-616-repo');
+const legacyHarness = process.env.OFFICE_HARNESS || path.resolve(root, '../_office-616-repo');
 const out = process.env.OFFICE_SCREENSHOTS || path.resolve(root, '../ai-company-office/dispatcher');
 const require = createRequire(path.join(legacyHarness, 'package.json'));
 const puppeteer = require('puppeteer-core');
@@ -67,7 +67,7 @@ const checks = [];
 const failedImages = new Set();
 const future = fixture(670,'nagi','progress','後続の進捗を受信しました [ref:611]','17:00');
 const approved = fixture(671,'retsu','message','画面構成を確認しました。','17:01',612);
-async function open(width,height) {
+async function open(width,height,initialEvents = events) {
   const page = await browser.newPage();
   await page.setViewport({width,height,isMobile:width===390,hasTouch:width===390,deviceScaleFactor:1});
   await page.emulateTimezone('Asia/Tokyo');
@@ -95,7 +95,7 @@ async function open(width,height) {
     const session = {user:{id:'local-preview'}};
     const callbacks = {};
     const rows = {company_events:events,company_employees:[
-      {id:'nagi',slug:'nagi',name:'マリナ',status:'working',role:'旧エンジニア表記',current_task:'オフィス改善の表示検証'},
+      {id:'nagi',slug:'nagi',name:'マリナ',status:'working',role:'旧エンジニア表記',current_task:'オフィス改善の表示検証 [gate:real-screen]'},
       {id:'yui',slug:'yui',name:'結',status:'waiting',waiting_on:'urara'},
       {id:'takumi',slug:'takumi',name:'匠',status:'working',current_task:'予定の表示確認'},
     ]};
@@ -119,7 +119,7 @@ async function open(width,height) {
       },
       removeChannel(){}
     })};
-  },events);
+  },initialEvents);
   await page.goto(url,{waitUntil:'load',timeout:10000});
   await page.waitForSelector('#timeline .thread-summary',{timeout:5000});
   return page;
@@ -220,6 +220,8 @@ try {
   await check(pc,'クレジット補助欄切替',() => !document.querySelector('#aux-credits').hidden && document.querySelector('#aux-org').hidden);
   await pc.click('#aux-back');
   await check(pc, '旧DB roleより現在のマリナ役割を表示', () => buildEmployees().find((p) => p.slug === 'nagi').role === 'メインプログラマ');
+  await check(pc, '社員の作業名に含まれるゲートマーカーを表示しない', () =>
+    buildEmployees().find((p) => p.slug === 'nagi').doing === 'オフィス改善の表示検証');
   await pc.evaluate((row) => previewEvent(row), future);
   await check(pc, 'リアルタイム進捗で要確認を解消', () => document.querySelector('#pending-count').textContent === '2件');
   await pc.evaluate((row) => previewEvent(row), approved);
@@ -267,6 +269,50 @@ try {
   await mobile.click('#logout-btn');
   await mobile.waitForSelector('#login-view:not([hidden])');
   await check(mobile, 'ログアウトでログイン入力を表示', () => document.querySelector('#office-view').hidden && document.querySelector('#login-password').getClientRects().length > 0);
+  const incident = await open(1440,1230,[
+    fixture(616,'nagi','start','オフィスUIタブ統合（タブ0個・単一オフィス）の実装と目視確認用スクショ作成','19:01'),
+    fixture(619,'nagi','done','タスク616の実装をコミットしました [task:616]','19:19'),
+    fixture(627,'nagi','start','オフィスUI単一画面統合の本番反映 [ref:616]','20:17'),
+    fixture(629,'urara','done','タスク627の完了を反映しました [task:627]','20:22'),
+    fixture(647,'nagi','start','オフィス状況確認化と案件ステータス表示の改修 [ref:616]','21:55'),
+    fixture(653,'urara','done','成果物を検知し完了を反映しました [task:647] [dedupe:done:647:nagi]','22:10'),
+    fixture(659,'nagi','blocked','【待ち】反映済み・実画面未確認（れつの再読み込み確認待ち） [task:647]','22:46'),
+    fixture(641,'nagi','start','匠メンション受付返信実装の差分保全','21:30'),
+    fixture(700,'nagi','start','ゲート付きの動作検証 [gate:real-screen]','03:24',null,'12'),
+    fixture(701,'urara','progress','成果物完成・検収待ち [task:700]','03:25',null,'12'),
+    fixture(702,'urara','blocked','【待ち】実画面確認待ち [task:700]','03:26',null,'12'),
+    fixture(703,'urara','done','実画面確認済み [task:700]','03:27',null,'12'),
+  ]);
+  async function checkIncident(name, expected, pending, mentionsConfirmation = false) {
+    await check(incident,name,(expected,pending,mentionsConfirmation) => {
+      const card = document.querySelector('#timeline [data-thread="616"]');
+      const waiting = [...document.querySelectorAll('#pending-list button')];
+      return card.querySelector('.thread-summary-link').textContent.endsWith(expected)
+        && waiting.some(button => button.textContent.includes('オフィスUIタブ統合')) === pending
+        && document.querySelector('#pending-count').textContent === (pending ? '1件' : '0件')
+        && card.querySelector('.case-history').textContent.includes('オフィス状況確認化')
+        && card.querySelector('.case-history').textContent.includes('02:52') === mentionsConfirmation
+        && document.querySelector('#timeline [data-thread="641"] .thread-summary-link').textContent.endsWith('作業中');
+    },expected,pending,mentionsConfirmation);
+  }
+  await incident.click('#timeline [data-thread="700"] .thread-summary-link');
+  await check(incident,'開始→進捗→待ち→完了は完了。履歴にゲートマーカーを表示しない',() => {
+    const card = document.querySelector('#timeline [data-thread="700"]');
+    return card.querySelector('.thread-summary-link').textContent.endsWith('完了')
+      && card.querySelector('.case-history ol').children.length === 4
+      && !card.textContent.includes('[gate:');
+  });
+  await incident.click('#timeline [data-thread="700"] .thread-summary-link');
+  await incident.click('#timeline [data-thread="616"] .thread-summary-link');
+  await checkIncident('開始→完了→待ちは要確認','要確認',true);
+  await incident.evaluate(row => window.previewEvent(row),
+    fixture(663,'urara','message','実画面確認済み（02:52、れつ確認）。タスク647は閉じました。','02:53',659,'12'));
+  await checkIncident('確認messageだけでは616起点カードの待ちが残る','要確認',true,true);
+  await incident.screenshot({path:path.join(out,'shot-669-fixture-wait.png'),fullPage:true});
+  await incident.evaluate(row => window.previewEvent(row),
+    fixture(666,'urara','done','実画面確認済み。完了 [task:647] [dedupe:done:647:confirmed]','03:22',null,'12'));
+  await checkIncident('最終doneで616起点カードが完了、要確認から外れ、641は作業中','完了',false,true);
+  await incident.screenshot({path:path.join(out,'shot-669-fixture-done.png'),fullPage:true});
   assert.deepEqual(errors, []);
   assert.deepEqual([...failedImages], []);
 } finally {
