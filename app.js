@@ -723,8 +723,8 @@ function parseEvent(ev) {
     recipient = cm[2];
     text = text.replace(/^\s+/, '').slice(cm[0].length);
   }
-  // task.py の機械マーカー（[task:NNN] 等）は表示しない
-  text = text.replace(/\n?\[(?:task|employee|dedupe):[^\]]*\]/g, '').replace(/\s+$/, '');
+  // task.py の機械マーカー（[task:NNN] 等。[ref:NNN] は再開時の紐付け用）は表示しない
+  text = text.replace(/\n?\[(?:task|employee|dedupe|ref):[^\]]*\]/g, '').replace(/\s+$/, '');
   for (let guard = 0; guard < 4; guard++) {
     const t = text.replace(/^\s+/, '');
     const d = DECISION_MARKERS.find((mk) => t.startsWith(mk));
@@ -1270,7 +1270,117 @@ function computeOpenTaskIds() {
   openTaskCacheKey = cacheKey;
   return open;
 }
+/* ---------- 要確認の解消（event 389） ----------
+ * ブロック/待ち（要確認）のあとに、同じ件の開始・進捗・完了が来ていれば要確認として残さない。
+ *  ・同じスレッド（parent_id 系列）… 最後のライフサイクルを正とする（task_start 等の別名も同じ種別として扱う）
+ *  ・別スレッド … 機械的な紐付けがある場合だけ後続とみなす。テキストの似かよりでは束ねない。
+ *      根拠1: 同じ [task:N] マーカー（task.py が本文末尾に付ける。表示はしない）
+ *      根拠2: 後続が開始イベントで、そのイベントID＝要確認側の [task:N]（N の開始そのもの）
+ *      根拠3: [ref:N] マーカー（N＝要確認イベントのID／そのスレッド起点ID／タスクID。再開時に付ける）
+ *      根拠4: task_id 列・meta.task_id／（後続側のみ）meta.ref_event・meta.root_id（ある場合）
+ *    本文中の「task 382」等の自由記述は根拠にしない（並行作業の言及などで無関係な件を消すおそれがあるため）。 */
+const LIFE_ALIASES = {
+  start: 'start', started: 'start', task_start: 'start', task_started: 'start', begin: 'start',
+  progress: 'progress', task_progress: 'progress',
+  done: 'done', complete: 'done', completed: 'done', finish: 'done', finished: 'done', task_done: 'done', task_completed: 'done',
+  blocked: 'blocked', wait: 'wait',
+};
+function lifeKind(ev) {
+  return LIFE_ALIASES[norm(pick(ev, EVENT_FIELDS.type))] || null;
+}
+function eventMeta(ev) {
+  let m = ev && ev.meta;
+  if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { m = null; } }
+  return m && typeof m === 'object' ? m : {};
+}
+/** 機械的な紐付けキー（task:N / ev:N）。asSuccessor=true のときは後続側として、開始イベント自身のIDもタスクIDに数える */
+function linkKeysOf(ev, asSuccessor) {
+  const keys = new Set();
+  const raw = String(pick(ev, EVENT_FIELDS.message) ?? '');
+  for (const m of raw.matchAll(/\[task:(\d+)\]/g)) keys.add(`task:${m[1]}`);
+  const meta = eventMeta(ev);
+  for (const tid of [meta.task_id, ev && ev.task_id]) {
+    if (tid !== undefined && tid !== null && /^\d+$/.test(String(tid))) keys.add(`task:${tid}`);
+  }
+  if (asSuccessor) {
+    if (lifeKind(ev) === 'start' && /^\d+$/.test(eventKey(ev))) keys.add(`task:${eventKey(ev)}`);
+    for (const m of raw.matchAll(/\[ref:(\d+)\]/g)) { keys.add(`task:${m[1]}`); keys.add(`ev:${m[1]}`); }
+    for (const f of ['ref_event', 'root_id']) {
+      if (meta[f] !== undefined && meta[f] !== null && /^\d+$/.test(String(meta[f]))) keys.add(`ev:${meta[f]}`);
+    }
+  }
+  return keys;
+}
+/** 要確認になっているスレッドごとに、別スレッドの後続（開始・進捗・完了）を探す。Map<threadKey, {ev, thread, via}> */
+let successorCache = null;
+let successorCacheKey = '';
+function computeBlockedSuccessors() {
+  const cacheKey = state.events.length ? `${state.events.length}:${eventKey(state.events[0])}` : 'empty';
+  if (successorCache && successorCacheKey === cacheKey) return successorCache;
+  const threads = buildSnsThreads();
+  const threadOf = new Map();
+  for (const t of threads) for (const e of t.members) threadOf.set(e, t);
+  // 後続候補：開始・進捗・完了のイベントをキーで引けるようにする
+  const byLinkKey = new Map();
+  for (const t of threads) {
+    for (const e of t.members) {
+      const lk = lifeKind(e);
+      if (lk !== 'start' && lk !== 'progress' && lk !== 'done') continue;
+      for (const k of linkKeysOf(e, true)) {
+        if (!byLinkKey.has(k)) byLinkKey.set(k, []);
+        byLinkKey.get(k).push(e);
+      }
+    }
+  }
+  const result = new Map();
+  for (const t of threads) {
+    if (baseThreadStateLabel(t).label !== '要確認') continue;
+    const lastBlock = [...t.members].reverse().find((e) => ['blocked', 'wait'].includes(lifeKind(e)));
+    if (!lastBlock) continue;
+    const keys = linkKeysOf(lastBlock, false);
+    keys.add(`ev:${eventKey(lastBlock)}`);
+    keys.add(`ev:${eventKey(t.root)}`);
+    const after = eventTime(lastBlock);
+    let best = null;
+    for (const k of keys) {
+      for (const e of byLinkKey.get(k) || []) {
+        const et = threadOf.get(e);
+        if (!et || et === t) continue;
+        if (!(eventTime(e) > after || (eventTime(e) === after && Number(eventKey(e)) > Number(eventKey(lastBlock))))) continue;
+        if (!best || eventTime(e) > eventTime(best.ev)) best = { ev: e, thread: et, via: k };
+      }
+    }
+    if (best) result.set(t.key, best);
+  }
+  successorCache = result;
+  successorCacheKey = cacheKey;
+  return result;
+}
 function threadStateLabel(t) {
+  const base = baseThreadStateLabel(t);
+  if (base.label !== '要確認') return base;
+  const succ = computeBlockedSuccessors().get(t.key);
+  if (!succ) return base;
+  // 後続スレッドの状態に合わせる（完了していれば完了、それ以外は作業中）
+  const next = baseThreadStateLabel(succ.thread);
+  return next.label === '完了' ? { label: '完了', cls: 'idle', successor: succ } : { label: '作業中', cls: 'working', successor: succ };
+}
+function successorRow(succ) {
+  const li = document.createElement('li');
+  li.className = 'tl-lifecycle tl-successor';
+  const person = findPerson(pick(succ.ev, EVENT_FIELDS.actor));
+  const name = person ? person.name : '';
+  const lk = lifeKind(succ.ev);
+  const word = lk === 'start' ? '開始' : lk === 'progress' ? '進捗' : '完了';
+  const body = parseEvent(succ.ev).body.replace(/^【開始】/, '');
+  const m = succ.via.match(/^(task|ev):(\d+)$/);
+  const ref = m ? (m[1] === 'task' ? `タスク${m[2]}` : `#${m[2]}`) : '';
+  li.append(iconSvg('play_arrow'), document.createTextNode(` 別スレッドで${word}${name ? `（${name}）` : ''}：${body.split('\n')[0]}`));
+  li.title = `同じ件として紐付け（${ref}）。この件の要確認は解消済み。\n${body}`;
+  li.dataset.successor = eventKey(succ.ev);
+  return li;
+}
+function baseThreadStateLabel(t) {
   const kinds = t.members.map((e) => norm(pick(e, EVENT_FIELDS.type)));
   // 判断待ち：判断マーカーの後に社長返信が無い
   let pending = false;
@@ -1285,8 +1395,11 @@ function threadStateLabel(t) {
       && !computeOpenTaskIds().has(eventKey(t.root))) {
     return { label: '完了', cls: 'idle' };
   }
-  const lastLife = [...t.members].reverse().find((e) => LIFECYCLE_KINDS.includes(norm(pick(e, EVENT_FIELDS.type))));
-  if (lastLife && ['blocked', 'wait'].includes(norm(pick(lastLife, EVENT_FIELDS.type)))) {
+  // 同じスレッド内は最後のライフサイクル（開始・進捗・ブロック/待ち）を正とする。task_start 等の別名も同じ種別として数える
+  const lastLife = [...t.members].reverse().find((e) => LIFECYCLE_KINDS.includes(lifeKind(e)));
+  if (lastLife && ['blocked', 'wait'].includes(lifeKind(lastLife))) {
+    // ブロックのあとに task_done 等（別名の完了）が来ていれば完了
+    if (t.members.some((e) => lifeKind(e) === 'done' && t.members.indexOf(e) > t.members.indexOf(lastLife))) return { label: '完了', cls: 'idle' };
     return { label: '要確認', cls: 'blocked' };
   }
   if (kinds.includes('start')) return { label: '作業中', cls: 'working' };
@@ -1373,6 +1486,7 @@ function renderThreadCard(t, newKeys) {
       list.appendChild(more);
     }
   });
+  if (st.successor) list.appendChild(successorRow(st.successor)); // 要確認が別スレッドの後続で解消された件
   card.appendChild(list);
 
   const waitingEv = awaitingReply(t.members);

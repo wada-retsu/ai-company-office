@@ -662,6 +662,7 @@ h1, h2, h3, p { margin: 0; }
   color: var(--muted); font-size: 13px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.tl-lifecycle.tl-successor { color: var(--st-working); font-weight: 600; } /* 要確認が別スレッドの後続で解消（event 389） */
 .tl-item.done-report { background: var(--st-working-bg); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
 .thread-more { list-style: none; margin-left: 44px; padding: 4px 0; }
 
