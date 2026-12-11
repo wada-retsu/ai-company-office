@@ -2118,6 +2118,8 @@ function renderProjects() {
   // 入力中は再描画でフォーカス・下書きを壊さない
   const active = document.activeElement;
   if (active && box.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) return;
+  // 音声入力中も再描画しない（録音中のマイクボタンと入力欄を作り直すと、録音が宙に浮いて文字が消える）
+  if (activeVoice && box.contains(activeVoice.btn)) return;
   const employees = buildEmployees();
   const pjThreads = buildPjThreads();
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
@@ -2234,8 +2236,48 @@ function renderProjects() {
   box.replaceChildren(...cards);
 }
 
-/* ---------- 音声入力（Web Speech API、ブラウザ標準機能のみ） ---------- */
+/* ---------- 音声入力（Web Speech API、ブラウザ標準機能のみ） ----------
+ * event 384: 無音・一時エラー・ブラウザ都合で認識が終わっても、ユーザーが止めるまで自動で再開する。
+ * - 致命的エラー（権限拒否・非対応・マイク無し）では再開しない。短時間の連続失敗は遅延を伸ばし、上限で止める。
+ * - 認識セッションごとに results を先頭から組み立て直す（resultIndex に頼らない）。
+ *   終了時に確定＋未確定の残りを入力欄に確定させ、次のセッションは新しい結果だけを足すので重複しない。
+ * - 句読点は足さない。英数字どうしが接するときだけ半角空白を入れる。
+ * 音声はブラウザ標準の音声認識（Chrome は Google、Safari は Apple のサービス）で処理され、このアプリから他所へは送らない。 */
 const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+const VOICE_UA = navigator.userAgent || '';
+// iOS の全ブラウザと macOS Safari（WebKit）。continuous=true が不安定なため、1発話ごとに終わらせて自動再開でつなぐ
+const VOICE_WEBKIT_ONLY = /iP(hone|ad|od)/.test(VOICE_UA)
+  || (/Macintosh/.test(VOICE_UA) && navigator.maxTouchPoints > 1)
+  || (/Safari\//.test(VOICE_UA) && !/(Chrome|Chromium|CriOS|Edg|OPR|Android)/.test(VOICE_UA));
+const VOICE_FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture', 'bad-grammar']);
+const VOICE_ERROR_TEXT = {
+  'not-allowed': 'マイクの使用が許可されていません（ブラウザの設定で許可してください）',
+  'service-not-allowed': 'このブラウザでは音声認識が使えません',
+  'language-not-supported': '日本語の音声認識に対応していません',
+  'audio-capture': 'マイクが見つかりません',
+  'bad-grammar': '音声認識を開始できませんでした',
+};
+const VOICE_MAX_QUICK_FAILS = 6;      // 何も認識できないまま短時間で終わる失敗がこれだけ続いたら止める
+const VOICE_SILENCE_STOP_MS = 90000;  // 認識結果が一度も来ないまま、これだけ経ったら止める（席を外したとき用）
+let activeVoice = null;               // 同時に動かすのは1つだけ（Chrome は2つ目を開始すると1つ目を中断する）
+
+function voiceJoin(prev, add) {
+  if (!add) return prev;
+  if (!prev || /\s$/.test(prev) || /^\s/.test(add)) return prev + add;
+  return /[A-Za-z0-9]$/.test(prev) && /^[A-Za-z0-9]/.test(add) ? `${prev} ${add}` : prev + add;
+}
+function voiceCollect(results, from) {
+  let fin = '';
+  let interim = '';
+  for (let i = from; i < results.length; i++) {
+    const r = results[i];
+    const t = (r && r[0] && r[0].transcript) || '';
+    if (r.isFinal) fin = voiceJoin(fin, t);
+    else interim = voiceJoin(interim, t);
+  }
+  return { fin, interim };
+}
+
 function setupVoiceButton(btn) {
   if (!btn || btn.dataset.voiceReady) return;
   btn.dataset.voiceReady = '1';
@@ -2245,42 +2287,186 @@ function setupVoiceButton(btn) {
     btn.classList.add('mic-unsupported');
     return;
   }
-  let rec = null;
-  btn.addEventListener('click', () => {
-    const ta = document.getElementById(btn.dataset.voiceTarget);
-    if (!ta) return;
-    if (rec) { rec.stop(); return; }
-    rec = new SpeechRecognitionCtor();
+  const targetId = btn.dataset.voiceTarget;
+  const getTa = () => document.getElementById(targetId);
+  let s = null; // 録音中の状態（null = 停止中）
+  let errTimer = null;
+
+  const show = (mode, msg) => {
+    btn.dataset.voiceState = mode;
+    btn.classList.toggle('mic-recording', mode === 'listening' || mode === 'restarting');
+    btn.classList.toggle('mic-active', mode !== 'idle' && mode !== 'error');
+    btn.classList.toggle('mic-restarting', mode === 'restarting');
+    btn.classList.toggle('mic-error', mode === 'error');
+    btn.setAttribute('aria-pressed', mode === 'idle' || mode === 'error' ? 'false' : 'true');
+    const label = {
+      starting: '開始中…',
+      listening: '録音中',
+      restarting: '再開中…',
+      stopping: '停止中…',
+      error: msg || 'エラー',
+    }[mode] || '';
+    if (label) btn.dataset.voiceLabel = label; else delete btn.dataset.voiceLabel;
+    const titles = {
+      idle: msg ? `音声入力（${msg}）` : '音声入力',
+      starting: '音声入力を開始しています…押すと止まります',
+      listening: '録音中…もう一度押すと止まります',
+      restarting: '途切れたので自動で再開しています…押すと止まります',
+      stopping: '停止しています…',
+      error: `音声入力を止めました：${msg || 'エラー'}`,
+    };
+    btn.title = titles[mode];
+    const icon = mode === 'idle' || mode === 'error' ? 'mic' : 'stop';
+    if (btn.dataset.voiceIcon !== icon) { btn.dataset.voiceIcon = icon; btn.replaceChildren(iconSvg(icon)); }
+  };
+
+  // 入力欄へ書く。ユーザーが録音中に入力欄を編集・送信していたら、その内容を新しい土台にする
+  const write = () => {
+    const ta = getTa();
+    if (!s || !ta || !s.rec) return;
+    if (ta.value !== s.lastWritten) {
+      s.committed = ta.value;
+      s.needSpace = false;
+      s.consumed = s.writtenLen; // 画面に出ていた分は扱い済みとする（送信済みの文を再度足さない）
+    }
+    const { fin, interim } = s.results ? voiceCollect(s.results, s.consumed) : { fin: '', interim: '' };
+    const spoken = voiceJoin(fin, interim);
+    let base = s.committed;
+    if (spoken && s.needSpace && base && !/\s$/.test(base)) base += ' '; // 既存の文の後ろに足すときは従来どおり半角空白1つ
+    const next = spoken ? voiceJoin(base, spoken) : s.committed;
+    if (next !== ta.value) {
+      ta.value = next;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    s.lastWritten = ta.value;
+    s.writtenLen = s.resultsLen;
+  };
+
+  // セッション終了時：表示中の確定＋未確定をすべて入力欄に確定させる（取りこぼし防止）
+  const commitSession = () => {
+    if (!s) return;
+    write();
+    const ta = getTa();
+    if (ta && ta.value !== s.committed) { s.committed = ta.value; s.needSpace = false; }
+    s.lastWritten = ta ? ta.value : s.committed;
+    s.results = null;
+    s.resultsLen = 0;
+    s.writtenLen = 0;
+    s.consumed = 0;
+  };
+
+  const finish = (errMsg) => {
+    if (!s) return;
+    const st = s;
+    clearTimeout(st.restartTimer);
+    clearTimeout(st.stopGuard);
+    st.gen++; // 古いインスタンスのイベントを無視する
+    if (st.rec) { try { st.rec.abort(); } catch (e) { /* 既に終了 */ } }
+    s = null;
+    if (activeVoice && activeVoice.btn === btn) activeVoice = null;
+    clearTimeout(errTimer);
+    if (errMsg) {
+      show('error', errMsg);
+      errTimer = setTimeout(() => { if (!s) show('idle', errMsg); }, 5000);
+    } else {
+      show('idle');
+    }
+    const ta = getTa();
+    if (ta && !errMsg) ta.focus();
+  };
+
+  const stop = () => {
+    if (!s) return;
+    s.want = false;
+    clearTimeout(s.restartTimer);
+    if (!s.rec) { finish(); return; }
+    show('stopping');
+    try { s.rec.stop(); } catch (e) { finish(); return; } // stop() は最後の確定結果を返してから onend になる
+    s.stopGuard = setTimeout(() => { commitSession(); finish(); }, 2000); // onend が来ないブラウザ向けの保険
+  };
+
+  const startSession = () => {
+    if (!s || !s.want) return;
+    const gen = ++s.gen;
+    const rec = new SpeechRecognitionCtor();
     rec.lang = 'ja-JP';
     rec.interimResults = true;
-    rec.continuous = true;
-    const base = ta.value ? `${ta.value.replace(/\s+$/, '')} ` : '';
-    let finalText = '';
-    btn.classList.add('mic-recording');
-    btn.replaceChildren(iconSvg('stop'));
-    btn.title = '録音中…もう一度押すと止まります';
+    rec.continuous = !VOICE_WEBKIT_ONLY;
+    rec.maxAlternatives = 1;
+    s.rec = rec;
+    s.sessionStart = Date.now();
+    s.gotResult = false;
+    s.lastError = '';
+    const mine = () => s && s.gen === gen;
+    rec.onstart = () => { if (mine() && s.want) show('listening'); };
+    rec.onaudiostart = rec.onstart;
     rec.onresult = (ev) => {
-      let interim = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const r = ev.results[i];
-        if (r.isFinal) finalText += r[0].transcript;
-        else interim += r[0].transcript;
+      if (!mine()) return;
+      s.results = ev.results;
+      s.resultsLen = ev.results.length;
+      s.gotResult = true;
+      s.quickFails = 0;
+      s.lastHeard = Date.now();
+      if (s.want) show('listening');
+      write();
+    };
+    rec.onerror = (ev) => {
+      if (!mine()) return;
+      const code = (ev && ev.error) || 'unknown';
+      s.lastError = code;
+      if (VOICE_FATAL_ERRORS.has(code)) {
+        const msg = (code === 'not-allowed' && s.restarts > 0)
+          ? '自動再開が許可されませんでした。もう一度マイクを押してください'
+          : VOICE_ERROR_TEXT[code];
+        s.fatal = msg || '音声認識を開始できませんでした';
+        s.want = false;
       }
-      ta.value = base + finalText + interim;
-      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      // no-speech / network / aborted などは onend で自動再開を判断する
     };
-    const finish = () => {
-      btn.classList.remove('mic-recording');
-      btn.replaceChildren(iconSvg('mic'));
-      btn.title = '音声入力';
-      rec = null;
-      ta.focus();
+    rec.onend = () => {
+      if (!mine()) return;
+      commitSession();
+      s.rec = null;
+      if (!s.want) { finish(s.fatal); return; }
+      const now = Date.now();
+      if (now - s.lastHeard > VOICE_SILENCE_STOP_MS) { finish('無音が続いたので停止しました'); return; }
+      const quick = !s.gotResult && (now - s.sessionStart < 1500 || (s.lastError && s.lastError !== 'no-speech'));
+      s.quickFails = quick ? s.quickFails + 1 : 0;
+      if (s.quickFails >= VOICE_MAX_QUICK_FAILS) {
+        finish(s.lastError === 'network' ? 'ネットワークの都合で音声認識が続けられません' : '音声認識を再開できませんでした');
+        return;
+      }
+      // 再開ループを避ける：普段はすぐ（0.15〜0.3秒）、失敗が続くほど長く待つ（最大4秒）
+      const delay = s.quickFails ? Math.min(4000, 300 * 2 ** s.quickFails) : (s.gotResult ? 150 : 300);
+      s.restarts++;
+      show('restarting');
+      s.restartTimer = setTimeout(() => {
+        if (!s || !s.want) return;
+        try { startSession(); } catch (e) { finish('音声認識を再開できませんでした'); }
+      }, delay);
     };
-    rec.onend = finish;
-    rec.onerror = finish;
-    try { rec.start(); } catch (e) { finish(); }
+    rec.start(); // 例外は呼び出し側で扱う
+  };
+
+  btn.addEventListener('click', () => {
+    if (s) { stop(); return; } // 録音中・開始中・再開中のどれでも、押せば止まる（二重起動しない）
+    const ta = getTa();
+    if (!ta) return;
+    if (activeVoice && activeVoice.btn !== btn) activeVoice.stop();
+    clearTimeout(errTimer);
+    s = {
+      want: true, rec: null, gen: 0, results: null, resultsLen: 0, writtenLen: 0, consumed: 0,
+      committed: ta.value, lastWritten: ta.value, needSpace: !!ta.value,
+      quickFails: 0, restarts: 0, lastHeard: Date.now(), fatal: '',
+      restartTimer: null, stopGuard: null, sessionStart: 0, gotResult: false, lastError: '',
+    };
+    activeVoice = { btn, stop };
+    show('starting');
+    try { startSession(); } catch (e) { finish('音声認識を開始できませんでした'); }
   });
 }
+// 画面を離れたら止める（裏で録音し続けない）
+document.addEventListener('visibilitychange', () => { if (document.hidden && activeVoice) activeVoice.stop(); });
 function setupVoice() {
   document.querySelectorAll('.mic-btn[data-voice-target]').forEach(setupVoiceButton);
 }
