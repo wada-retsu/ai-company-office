@@ -732,3 +732,21 @@ h1, h2, h3, p { margin: 0; }
   .tl-lifecycle, .thread-more { margin-left: 12px; }
   .timeline.sns .tl-item.reply { margin-left: 16px; }
 }
+
+/* スマホ：タブを下部固定バー（アイコン付き）にする（社長指示 event 300） */
+.tab-icon { font-size: 15px; line-height: 1; }
+@media (max-width: 760px) {
+  .tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    margin: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--border);
+    justify-content: space-around;
+  }
+  .tabs button {
+    flex-direction: column; gap: 2px; font-size: 11px;
+    padding: 6px 8px; border-color: transparent; background: none;
+  }
+  .tabs button.active { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+  .tab-icon { font-size: 20px; }
+  body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
