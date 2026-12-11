@@ -62,9 +62,10 @@
 
     <nav class="tabs" aria-label="表示切替">
       <button type="button" data-tab="office" class="active">オフィス</button>
+      <button type="button" data-tab="projects">プロジェクト</button>
+      <button type="button" data-tab="chat">メインチャット</button>
       <button type="button" data-tab="sns">社内SNS<span id="sns-badge" class="tab-badge" hidden>0</span></button>
       <button type="button" data-tab="meetings">会議</button>
-      <button type="button" data-tab="chat">相談・DM</button>
     </nav>
 
     <div id="view-office">
@@ -135,6 +136,16 @@
     </div>
     </div>
 
+    <div id="view-projects" hidden>
+      <section class="panel" aria-labelledby="projects-title">
+        <div class="panel-head">
+          <h2 id="projects-title">プロジェクト</h2>
+          <span class="muted small">目標に対して今どこか・誰が何を担当・どこで止まっているか</span>
+        </div>
+        <div id="project-list" class="project-list"></div>
+      </section>
+    </div>
+
     <div id="view-sns" hidden>
       <section class="panel boss-panel" aria-labelledby="boss-title">
         <div class="panel-head">
@@ -143,12 +154,13 @@
         </div>
         <div class="sns-compose boss-compose">
           <p id="reply-context" class="muted small reply-context" hidden></p>
-          <textarea id="sns-input" rows="3" placeholder="例：@結 この案で進めてください／@律 これお願いします（下の「いまの状況」の顔や名前を押すと宛先が入ります）"></textarea>
+          <textarea id="sns-input" rows="3" placeholder="例：@結 この案で進めてください／@律 これお願いします（オフィスタブの顔を押すと宛先が入ります）"></textarea>
           <div id="sns-files" class="att-pending-list" hidden></div>
           <div class="sns-compose-row">
             <span class="muted small">返信・添付もここから送れます</span>
             <span class="compose-actions">
               <input id="sns-file" type="file" multiple hidden>
+              <button type="button" class="mic-btn" data-voice-target="sns-input" aria-label="音声入力" title="音声入力">🎤</button>
               <button id="sns-attach" type="button" class="attach-btn" aria-label="ファイルを添付">📎 添付</button>
               <button id="sns-send" type="button">投稿する</button>
             </span>
@@ -161,14 +173,6 @@
           <ol id="pending-list" class="timeline sns thread-list pending-list"></ol>
           <p class="muted small pending-note">れつが返信すると、ここから外れます。</p>
         </div>
-      </section>
-
-      <section class="panel status-panel" aria-labelledby="status-title">
-        <div class="panel-head">
-          <h2 id="status-title">いまの状況</h2>
-          <span id="status-summary" class="muted small"></span>
-        </div>
-        <ul id="status-strip" class="status-strip"></ul>
       </section>
 
       <section class="panel" aria-labelledby="timeline-title">
@@ -204,7 +208,7 @@
               <div class="chat-partner-copy">
                 <label class="visually-hidden" for="chat-recipient">話す相手</label>
                 <select id="chat-recipient">
-                  <option value="yui">結（相談）</option>
+                  <option value="yui">結（全体の相談）</option>
                   <option value="takumi">匠（DM）</option>
                 </select>
                 <strong id="chat-title">新しい相談</strong>
@@ -213,7 +217,8 @@
             <section id="chat-messages" class="chat-messages" aria-label="会話"></section>
             <form id="chat-composer" class="chat-composer">
               <div class="chat-input-row">
-                <textarea id="chat-input" rows="2" maxlength="4000" placeholder="結に相談する"></textarea>
+                <textarea id="chat-input" rows="2" maxlength="4000" placeholder="全体のことを結に聞く・相談する"></textarea>
+                <button type="button" class="mic-btn" data-voice-target="chat-input" aria-label="音声入力" title="音声入力">🎤</button>
                 <button id="chat-send" type="submit" aria-label="送信"><span aria-hidden="true">↑</span></button>
               </div>
               <p id="chat-error" class="banner banner-error" role="alert" hidden></p>

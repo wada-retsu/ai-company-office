@@ -103,8 +103,12 @@ const state = {
   firstLoadDone: false,
   timelineFilter: 'all',
   currentTab: 'office',
-  chatSelected: null,      // 相談・DMタブで選択中のスレッド起点ID
-  chatRecipient: 'yui',    // 新規スレッドの相手（yui=相談 / takumi=DM）
+  chatSelected: null,      // メインチャットで選択中のスレッド起点ID
+  chatRecipient: 'yui',    // 新規スレッドの相手（yui=全体相談 / takumi=DM）
+  expandedThreads: new Set(), // SNS集約カードで展開中のスレッド起点ID
+  expandedMeetings: new Set(), // 会議カードで展開中の起点ID
+  pjOpenThread: null,      // プロジェクト画面で開いている話題スレッド起点ID
+  pjDrafts: {},            // プロジェクト画面の入力下書き（再描画で消えないように保持）
 };
 
 /* ---------- ユーティリティ ---------- */
@@ -336,7 +340,6 @@ function renderLeaderStatusFor(p) {
 function renderEmployees(changedSlug) {
   const employees = buildEmployees();
   renderLeaderStatus();
-  renderStatusStrip(employees);
 
   // 組織図（エンジン別の大きい枠に、横長タイルで社員を配置）
   const org = $('#org-members');
@@ -635,11 +638,6 @@ function setupDetail() {
     const node = ev.target.closest('.org-member');
     if (node && node.dataset.slug) openDetail(node.dataset.slug);
   });
-  const strip = $('#status-strip');
-  if (strip) strip.addEventListener('click', (ev) => {
-    const row = ev.target.closest('.status-row[data-slug]');
-    if (row) openDetail(row.dataset.slug);
-  });
   $('#detail-close').addEventListener('click', closeDetail);
   $('#detail-overlay').addEventListener('click', (ev) => {
     if (ev.target === ev.currentTarget) closeDetail();
@@ -706,14 +704,16 @@ function parseEvent(ev) {
   let text = raw === undefined ? '' : (typeof raw === 'object' ? JSON.stringify(raw) : String(raw));
   let room = false;
   let decision = false;
-  let channel = null; // 'consult' | 'dm'（相談・DMスレッドの起点マーカー）
+  let channel = null; // 'consult' | 'dm' | 'pj'（スレッド起点マーカー）
   let recipient = null;
-  const cm = text.replace(/^\s+/, '').match(/^【(相談|DM):([a-z]+)】\s*/);
+  const cm = text.replace(/^\s+/, '').match(/^【(相談|DM|PJ):([a-z0-9-]+)】\s*/);
   if (cm) {
-    channel = cm[1] === '相談' ? 'consult' : 'dm';
+    channel = cm[1] === '相談' ? 'consult' : cm[1] === 'DM' ? 'dm' : 'pj';
     recipient = cm[2];
     text = text.replace(/^\s+/, '').slice(cm[0].length);
   }
+  // task.py の機械マーカー（[task:NNN] 等）は表示しない
+  text = text.replace(/\n?\[(?:task|employee|dedupe):[^\]]*\]/g, '').replace(/\s+$/, '');
   for (let guard = 0; guard < 4; guard++) {
     const t = text.replace(/^\s+/, '');
     const d = DECISION_MARKERS.find((mk) => t.startsWith(mk));
@@ -948,10 +948,10 @@ function renderEventItem(ev, isNew, opts = {}) {
  * 返信は parent_id=起点ID。割当・進捗・成果も同じスレッドに戻る。
  */
 const CHAT_PARTNERS = {
-  yui: { name: '結', label: '結（相談）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui.webp' },
+  yui: { name: '結', label: '結（全体の相談）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui.webp' },
   takumi: { name: '匠', label: '匠（DM）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
 };
-function chatRootOf(ev, byKey) {
+function markedRootOf(ev, byKey) {
   let cur = ev;
   const seen = new Set();
   while (cur && !seen.has(cur)) {
@@ -962,6 +962,10 @@ function chatRootOf(ev, byKey) {
     cur = byKey.get(String(pid)) || null;
   }
   return null;
+}
+function chatRootOf(ev, byKey) {
+  const root = markedRootOf(ev, byKey);
+  return root && parseEvent(root).channel !== 'pj' ? root : null;
 }
 function buildChatThreads() {
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
@@ -984,10 +988,51 @@ function buildChatThreads() {
   return list;
 }
 function isChatEvent(ev) {
+  // 相談・DMスレッドのイベント（共有SNSに出さない表示分離の対象）
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
   return !!chatRootOf(ev, byKey);
 }
+function pjRootOf(ev, byKey) {
+  const root = markedRootOf(ev, byKey);
+  return root && parseEvent(root).channel === 'pj' ? root : null;
+}
 const CHAT_STATUS = { start: '割当', progress: '進捗', done: '成果', blocked: '要確認' };
+
+/* ---------- 既読・処理中の可視化 ----------
+ * スレッドの最後の投稿が社長のもので、まだ返信が無い間だけ表示する。
+ * 返信イベントが届けば再描画で自然に消える。 */
+function awaitingReply(members) {
+  if (!members || !members.length) return null;
+  const sorted = members.slice().sort((a, b) => eventTime(a) - eventTime(b) || Number(eventKey(a)) - Number(eventKey(b)));
+  const last = sorted[sorted.length - 1];
+  if (!isFromRetsu(last)) return null;
+  const ageMs = Date.now() - eventTime(last);
+  if (ageMs > 30 * 60 * 1000) return null; // 古い未返信は処理中表示にしない
+  return last;
+}
+function waitingIndicator(sinceEv, partnerName) {
+  const el = document.createElement('div');
+  el.className = 'waiting-indicator';
+  el.dataset.waitingSince = String(eventTime(sinceEv));
+  el.dataset.waitingName = partnerName || '';
+  el.setAttribute('role', 'status');
+  updateWaitingIndicator(el);
+  return el;
+}
+function updateWaitingIndicator(el) {
+  const since = Number(el.dataset.waitingSince || 0);
+  const sec = Math.max(0, Math.floor((Date.now() - since) / 1000));
+  const name = el.dataset.waitingName || '相手';
+  const elapsed = sec < 60 ? `${sec}秒` : `${Math.floor(sec / 60)}分${sec % 60}秒`;
+  el.textContent = sec < 20
+    ? `✓ 受け付けました。${name}に届いています…（${elapsed}）`
+    : sec < 600
+      ? `✓ 受け付けました。${name}が考えています…（${elapsed}）`
+      : `✓ 受け付けていますが、返信が遅れています（${elapsed}）。続く場合はうららに伝えてください`;
+}
+setInterval(() => {
+  document.querySelectorAll('.waiting-indicator').forEach(updateWaitingIndicator);
+}, 1000);
 function renderChat() {
   const nav = $('#chat-threads');
   if (!nav) return;
@@ -1008,10 +1053,10 @@ function renderChat() {
   const title = $('#chat-title');
   if (title) title.textContent = current
     ? parseEvent(current.root).body.replace(/\s+/g, ' ').slice(0, 42)
-    : (recipient === 'yui' ? '新しい相談' : '匠へのDM');
+    : (recipient === 'yui' ? '全体の相談' : '匠へのDM');
   const input = $('#chat-input');
   if (input) input.placeholder = recipient === 'yui'
-    ? '結に相談する（進めたいときは「じゃあ進めて」）'
+    ? '全体のことを結に聞く・相談する（進めたいときは「じゃあ進めて」）'
     : '匠にメッセージを送る';
   nav.replaceChildren(...threads.map((t) => {
     const btn = document.createElement('button');
@@ -1030,7 +1075,9 @@ function renderChat() {
     subj.textContent = parseEvent(t.root).body.replace(/\s+/g, ' ');
     const badge = document.createElement('span');
     badge.className = 'chat-thread-badge';
-    badge.textContent = t.channel === 'dm' ? 'DM' : '相談';
+    const waiting = awaitingReply(t.members);
+    badge.textContent = waiting ? '返信待ち' : (t.channel === 'dm' ? 'DM' : '相談');
+    if (waiting) badge.classList.add('is-waiting');
     btn.append(ic, subj, badge);
     btn.title = `${p.name} · ${subj.textContent}`;
     btn.addEventListener('click', () => { state.chatSelected = t.key; renderChat(); });
@@ -1043,11 +1090,11 @@ function renderChat() {
     empty.className = 'chat-empty';
     const h = document.createElement('p');
     h.className = 'chat-empty-title';
-    h.textContent = recipient === 'yui' ? '結に相談する' : '匠へのDM';
+    h.textContent = recipient === 'yui' ? '全体のことを結に聞く' : '匠へのDM';
     const hint = document.createElement('p');
     hint.className = 'muted';
     hint.textContent = recipient === 'yui'
-      ? '案を一緒に整理できます。担当に頼みたいときは「じゃあ進めて」と送ってください。承認するまで担当は動きません。'
+      ? '全体の状況や方針を聞けます。案を一緒に整理して、担当に頼みたいときは「じゃあ進めて」と送ってください。承認するまで担当は動きません。'
       : '相談や依頼を送ると、匠本人の返信がこのスレッドに戻ります。共有SNSには出ません。';
     empty.append(h, hint);
     box.replaceChildren(empty);
@@ -1082,6 +1129,8 @@ function renderChat() {
     if (atts.length) article.appendChild(renderAttachments(atts));
     return article;
   }));
+  const waitingEv = awaitingReply(current.members);
+  if (waitingEv) box.appendChild(waitingIndicator(waitingEv, partner.name));
   box.scrollTop = box.scrollHeight;
 }
 async function submitChat() {
@@ -1128,35 +1177,209 @@ function setupChat() {
   if (newBtn) newBtn.addEventListener('click', () => { state.chatSelected = null; renderChat(); });
 }
 
-function renderTimeline(newKeys = new Set()) {
-  const ol = $('#timeline');
-  const visible = state.events.filter((ev) => !isChatEvent(ev) && eventMatchesFilter(ev));
-  const keys = new Set(visible.map((ev) => eventKey(ev)));
-  const repliesOf = new Map();
-  const tops = [];
-  for (const ev of visible) {
-    const pid = pick(ev, EVENT_FIELDS.parent);
-    if (pid !== undefined && pid !== null && keys.has(String(pid)) && String(pid) !== eventKey(ev)) {
-      if (!repliesOf.has(String(pid))) repliesOf.set(String(pid), []);
-      repliesOf.get(String(pid)).push(ev);
-    } else tops.push(ev);
+/* ---------- 社内SNS集約表示 ----------
+ * 同じ件（スレッド）の依頼・開始・作業中・完了・報告を1枚のカードにまとめる。
+ * 開始/進捗などの機械イベントは状態の遷移として小さく表示し、時刻の羅列はしない。 */
+const LIFECYCLE_KINDS = ['start', 'progress', 'blocked', 'wait'];
+function threadRootIn(ev, byKey) {
+  let cur = ev;
+  const seen = new Set();
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    const pid = pick(cur, EVENT_FIELDS.parent);
+    if (pid === undefined || pid === null) return cur;
+    const parent = byKey.get(String(pid));
+    if (!parent || parent === cur) return cur;
+    cur = parent;
   }
-  const items = [];
-  for (const ev of tops) {
-    items.push(renderEventItem(ev, newKeys.has(eventKey(ev))));
-    const reps = (repliesOf.get(eventKey(ev)) || []).slice().reverse();
-    for (const r of reps) {
-      const li = renderEventItem(r, newKeys.has(eventKey(r)));
-      li.classList.add('reply');
-      items.push(li);
+  return cur;
+}
+function buildSnsThreads() {
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+  const threads = new Map();
+  for (const ev of state.events) {
+    if (chatRootOf(ev, byKey)) continue; // 相談・DMは表示分離
+    const root = threadRootIn(ev, byKey);
+    const rk = eventKey(root);
+    if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [] });
+    threads.get(rk).members.push(ev);
+  }
+  const list = [...threads.values()];
+  for (const t of list) {
+    t.members.sort((a, b) => eventTime(a) - eventTime(b) || Number(eventKey(a)) - Number(eventKey(b)));
+    t.lastAt = t.members.reduce((m, e) => Math.max(m, eventTime(e)), 0);
+    const pj = pjRootOf(t.root, byKey);
+    t.project = pj ? parseEvent(pj).recipient : null;
+  }
+  list.sort((a, b) => b.lastAt - a.lastAt);
+  return list;
+}
+
+/* task.py compute_state と同じ推論で、未完了タスク（開始イベントID）の集合を返す */
+let openTaskCache = null;
+let openTaskCacheKey = '';
+function computeOpenTaskIds() {
+  const cacheKey = state.events.length ? `${state.events.length}:${eventKey(state.events[0])}` : 'empty';
+  if (openTaskCache && openTaskCacheKey === cacheKey) return openTaskCache;
+  const byEmp = new Map();
+  const sorted = state.events.slice().sort((a, b) => Number(eventKey(a)) - Number(eventKey(b)));
+  for (const e of sorted) {
+    const kind = norm(pick(e, EVENT_FIELDS.type));
+    const emp = String(pick(e, EVENT_FIELDS.actor) || '');
+    const text = String(pick(e, EVENT_FIELDS.message) || '');
+    const m = text.match(/\[task:(\d+)\]/);
+    const taskId = m ? m[1] : null;
+    if (!byEmp.has(emp)) byEmp.set(emp, { tasks: new Map(), order: [] });
+    const rec = byEmp.get(emp);
+    if (kind === 'start') {
+      rec.tasks.set(eventKey(e), { parent: pick(e, EVENT_FIELDS.parent) ?? null });
+      rec.order.push(eventKey(e));
+    } else if (kind === 'done' || kind === 'blocked') {
+      let target = taskId && rec.tasks.has(taskId) ? taskId : null;
+      if (!target && rec.order.length) {
+        const parent = pick(e, EVENT_FIELDS.parent);
+        if (parent !== undefined && parent !== null) {
+          target = rec.order.find((i) => String(rec.tasks.get(i).parent) === String(parent))
+            || rec.order.find((i) => Number(i) > Number(parent))
+            || rec.order[rec.order.length - 1];
+        } else {
+          target = rec.order[rec.order.length - 1];
+        }
+      }
+      if (target && kind === 'done') {
+        rec.tasks.delete(target);
+        rec.order = rec.order.filter((i) => i !== target);
+      }
     }
   }
-  ol.replaceChildren(...items);
-  $('#timeline-empty').hidden = visible.length > 0;
+  const open = new Set();
+  for (const rec of byEmp.values()) for (const id of rec.order) open.add(id);
+  openTaskCache = open;
+  openTaskCacheKey = cacheKey;
+  return open;
+}
+function threadStateLabel(t) {
+  const kinds = t.members.map((e) => norm(pick(e, EVENT_FIELDS.type)));
+  // 判断待ち：判断マーカーの後に社長返信が無い
+  let pending = false;
+  for (const e of t.members) {
+    if (isFromRetsu(e)) pending = false;
+    else if (parseEvent(e).decision) pending = true;
+  }
+  if (pending) return { label: '判断待ち', cls: 'waiting' };
+  if (kinds.includes('done')) return { label: '完了', cls: 'idle' };
+  // 起点が開始イベント単体の場合、task.py と同じ推論で未完了かどうか判定する
+  if (norm(pick(t.root, EVENT_FIELDS.type)) === 'start'
+      && !computeOpenTaskIds().has(eventKey(t.root))) {
+    return { label: '完了', cls: 'idle' };
+  }
+  const lastLife = [...t.members].reverse().find((e) => LIFECYCLE_KINDS.includes(norm(pick(e, EVENT_FIELDS.type))));
+  if (lastLife && ['blocked', 'wait'].includes(norm(pick(lastLife, EVENT_FIELDS.type)))) {
+    return { label: '要確認', cls: 'blocked' };
+  }
+  if (kinds.includes('start')) return { label: '作業中', cls: 'working' };
+  return { label: '進行中', cls: 'working' };
+}
+function lifecycleRow(ev) {
+  const li = document.createElement('li');
+  li.className = 'tl-lifecycle';
+  const kind = norm(pick(ev, EVENT_FIELDS.type));
+  const person = findPerson(pick(ev, EVENT_FIELDS.actor));
+  const name = person ? person.name : '';
+  const body = parseEvent(ev).body.replace(/^【開始】/, '').replace(/^【待ち】/, '');
+  const firstLine = body.split('\n')[0];
+  const icon = kind === 'start' ? '▶ 開始' : kind === 'progress' ? '… 進捗' : '⚠ 要確認';
+  li.textContent = `${icon}${name ? `（${name}）` : ''}：${firstLine}`;
+  li.title = body;
+  return li;
+}
+function renderThreadCard(t, newKeys) {
+  const card = document.createElement('li');
+  card.className = 'thread-card';
+  const st = threadStateLabel(t);
+  card.dataset.state = st.cls;
+
+  const head = document.createElement('div');
+  head.className = 'thread-card-head';
+  const pill = document.createElement('span');
+  pill.className = 'status-pill thread-state';
+  pill.dataset.status = st.cls;
+  pill.textContent = st.label;
+  head.appendChild(pill);
+  if (t.project) {
+    const chip = document.createElement('span');
+    chip.className = 'tl-chip pj-chip';
+    const proj = PROJECTS.find((x) => x.slug === t.project);
+    chip.textContent = proj ? proj.name : t.project;
+    head.appendChild(chip);
+  }
+  const steps = [];
+  if (t.members.some((e) => norm(pick(e, EVENT_FIELDS.type)) === 'start')) steps.push('開始');
+  if (st.label === '作業中') steps.push('作業中');
+  if (t.members.some((e) => norm(pick(e, EVENT_FIELDS.type)) === 'done')) steps.push('完了・報告');
+  if (steps.length) {
+    const flow = document.createElement('span');
+    flow.className = 'thread-flow muted small';
+    flow.textContent = steps.join(' → ');
+    head.appendChild(flow);
+  }
+  const time = document.createElement('time');
+  time.className = 'muted small thread-card-time';
+  time.textContent = formatTime(t.lastAt);
+  head.appendChild(time);
+  card.appendChild(head);
+
+  const list = document.createElement('ol');
+  list.className = 'timeline sns thread-members';
+  const expanded = state.expandedThreads.has(t.key);
+  const COLLAPSE_AT = 6;
+  let members = t.members;
+  let hiddenCount = 0;
+  if (!expanded && members.length > COLLAPSE_AT) {
+    hiddenCount = members.length - 4;
+    members = [members[0], ...members.slice(-3)];
+  }
+  members.forEach((ev, i) => {
+    const kind = norm(pick(ev, EVENT_FIELDS.type));
+    if (LIFECYCLE_KINDS.includes(kind) && ev !== t.root) {
+      list.appendChild(lifecycleRow(ev));
+    } else {
+      const li = renderEventItem(ev, newKeys.has(eventKey(ev)));
+      if (ev !== t.root) li.classList.add('reply');
+      if (kind === 'done') li.classList.add('done-report');
+      list.appendChild(li);
+    }
+    if (i === 0 && hiddenCount > 0) {
+      const more = document.createElement('li');
+      more.className = 'thread-more';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-ghost small';
+      btn.textContent = `ほか${hiddenCount}件を表示`;
+      btn.addEventListener('click', () => { state.expandedThreads.add(t.key); renderTimeline(); });
+      more.appendChild(btn);
+      list.appendChild(more);
+    }
+  });
+  card.appendChild(list);
+
+  const waitingEv = awaitingReply(t.members);
+  if (waitingEv && (isFromRetsu(t.root) || t.project)) {
+    card.appendChild(waitingIndicator(waitingEv, '結'));
+  }
+  return card;
+}
+function renderTimeline(newKeys = new Set()) {
+  const ol = $('#timeline');
+  const threads = buildSnsThreads()
+    .filter((t) => state.timelineFilter === 'all' || t.members.some((e) => eventMatchesFilter(e)));
+  ol.replaceChildren(...threads.map((t) => renderThreadCard(t, newKeys)));
+  $('#timeline-empty').hidden = threads.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
   renderMeetings();
   renderPending(newKeys);
   renderChat();
+  renderProjects();
 }
 
 /* ---------- 判断待ち（社内SNSタブ上部・入力窓の下） ---------- */
@@ -1241,64 +1464,6 @@ function renderPending(newKeys = new Set()) {
   }
 }
 
-/* ---------- いまの状況（SNSタブ上部） ---------- */
-function renderStatusStrip(employees) {
-  const ul = $('#status-strip');
-  if (!ul) return;
-  const rows = [];
-  for (const p of LEADERS) {
-    if (p.slug === 'retsu') continue;
-    const row = findLeaderRow(p.slug);
-    rows.push({
-      slug: '', name: p.name, role: p.role, avatar: p.avatar,
-      status: row ? knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))) : null,
-      doing: row ? String(pick(row, EMPLOYEE_FIELDS.doing) ?? '').trim() : '',
-      waiting: row ? String(pick(row, EMPLOYEE_FIELDS.waiting) ?? '').trim() : '',
-    });
-  }
-  for (const e of employees) {
-    rows.push({
-      slug: e.slug, name: e.name, role: e.role, avatar: e.avatar,
-      status: e.hasRow ? e.status : null,
-      doing: String(e.doing || '').trim(),
-      waiting: String(e.waiting ?? '').trim(),
-    });
-  }
-  const counts = {};
-  ul.replaceChildren(...rows.map((r) => {
-    const li = document.createElement('li');
-    li.className = 'status-row';
-    if (r.status) { li.dataset.status = r.status; counts[r.status] = (counts[r.status] || 0) + 1; }
-    if (r.slug) li.dataset.slug = r.slug;
-    // アイコンと名前はクリックで社長用入力窓に「@名前 」を挿入（setupMentions の data-mention で処理）
-    const av = makeAvatar(r.avatar, r.name);
-    av.dataset.mention = r.name;
-    av.title = `${r.name} にメンション`;
-    const name = document.createElement('button');
-    name.type = 'button';
-    name.className = 'status-name';
-    name.dataset.mention = r.name;
-    name.textContent = r.name;
-    name.title = `${r.role ? `${r.role}・` : ''}クリックで ${r.name} にメンション`;
-    const pill = document.createElement('span');
-    pill.className = 'status-pill status-mini';
-    pill.textContent = r.status ? STATUS_LABELS[r.status] : '情報なし';
-    const task = document.createElement('span');
-    task.className = 'status-task';
-    const waitName = r.waiting ? displayName(r.waiting) : '';
-    let text = r.doing;
-    if (r.status === 'waiting' && waitName) text = text ? `${text}（${waitName}待ち）` : `${waitName}待ち`;
-    task.textContent = text || '—';
-    task.classList.toggle('is-empty', !text);
-    task.title = text;
-    li.append(av, name, pill, task);
-    return li;
-  }));
-  const sum = $('#status-summary');
-  if (sum) sum.textContent = Object.keys(STATUS_LABELS).filter((k) => counts[k])
-    .map((k) => `${STATUS_LABELS[k]} ${counts[k]}`).join(' / ');
-}
-
 /* アイコン・名前クリックでメンションを社長用入力窓（社内SNSタブ最上部）へ */
 function insertMention(name) {
   if (state.currentTab !== 'sns') {
@@ -1322,7 +1487,7 @@ function insertMention(name) {
 }
 function setupMentions() {
   document.addEventListener('click', (ev) => {
-    const el = ev.target.closest('.avatar[data-mention], .status-name[data-mention]');
+    const el = ev.target.closest('.avatar[data-mention]');
     if (!el) return;
     ev.preventDefault();
     ev.stopPropagation(); // 行クリックの詳細モーダルは開かない（作業内容部分のクリックでは従来どおり開く）
@@ -1508,25 +1673,56 @@ function setupTabs() {
   apply();
 }
 
-/* 会議タブ：会議ごとの議事録スレッド（議事録投稿＋発言リプライ） */
+/* 会議タブ：会議ごとに1枚のカード（議事録＋発言をまとめて折りたたみ） */
 const MEETING_TAGS = ['朝会', '週次会議', '臨時会議', '会議'];
 function renderMeetings() {
   const list = $('#meeting-list');
   if (!list) return;
-  const tops = state.events.filter((ev) => MEETING_TAGS.includes(eventTag(ev) || ''));
-  const items = [];
-  for (const ev of tops) {
-    items.push(renderEventItem(ev, false));
-    const reps = state.events
-      .filter((r) => String(pick(r, EVENT_FIELDS.parent)) === eventKey(ev))
-      .slice().reverse();
-    for (const r of reps) {
-      const li = renderEventItem(r, false);
-      li.classList.add('reply');
-      items.push(li);
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+  const tops = state.events.filter((ev) => MEETING_TAGS.includes(eventTag(ev) || '')
+    && !pick(ev, EVENT_FIELDS.parent));
+  const cards = tops.map((ev, idx) => {
+    const members = state.events
+      .filter((r) => r === ev || String(pick(r, EVENT_FIELDS.parent)) === eventKey(ev))
+      .sort((a, b) => eventTime(a) - eventTime(b) || Number(eventKey(a)) - Number(eventKey(b)));
+    const key = eventKey(ev);
+    const expanded = state.expandedMeetings.has(key) || (idx === 0 && !state.meetingsTouched);
+    const card = document.createElement('li');
+    card.className = 'thread-card meeting-card';
+    const headBtn = document.createElement('button');
+    headBtn.type = 'button';
+    headBtn.className = 'meeting-head';
+    headBtn.setAttribute('aria-expanded', String(expanded));
+    const tag = document.createElement('span');
+    tag.className = 'tl-chip';
+    tag.textContent = eventTag(ev) || '会議';
+    const title = document.createElement('span');
+    title.className = 'meeting-title';
+    title.textContent = parseEvent(ev).body.replace(/\s+/g, ' ').slice(0, 60);
+    const meta = document.createElement('span');
+    meta.className = 'muted small';
+    meta.textContent = `${formatTime(pick(ev, EVENT_FIELDS.time))}・発言${members.length}件 ${expanded ? '▲' : '▼'}`;
+    headBtn.append(tag, title, meta);
+    headBtn.addEventListener('click', () => {
+      state.meetingsTouched = true;
+      if (state.expandedMeetings.has(key)) state.expandedMeetings.delete(key);
+      else state.expandedMeetings.add(key);
+      renderMeetings();
+    });
+    card.appendChild(headBtn);
+    if (expanded) {
+      const ol = document.createElement('ol');
+      ol.className = 'timeline sns thread-members';
+      for (const m of members) {
+        const li = renderEventItem(m, false);
+        if (m !== ev) li.classList.add('reply');
+        ol.appendChild(li);
+      }
+      card.appendChild(ol);
     }
-  }
-  list.replaceChildren(...items);
+    return card;
+  });
+  list.replaceChildren(...cards);
   const empty = $('#meetings-empty');
   if (empty) empty.hidden = tops.length > 0;
 }
@@ -1767,6 +1963,315 @@ function setupTheme() {
   apply();
 }
 
+
+/* ---------- プロジェクト可視化 ----------
+ * 目標・現在地・止まっている点は記録ファイルからの転記（asOf 明記）。
+ * 担当のいまの作業・直近の動き・話題スレッドは company_events / 社員状態から実時間で出す。
+ * 話題スレッドの起点マーカーは 【PJ:<slug>】。社長の投稿・返信はディスパッチャーが
+ * 結経由で担当へ割り当て、返信・割当・成果は同じスレッドに戻る。 */
+const PROJECTS = [
+  {
+    slug: 'ikimono', name: 'いきもの雑学バラエティ', status: '進行中', asOf: '2026-12-11',
+    goal: '動物雑学Shortsで収益化の本命候補。全体目標「1チャンネル収益化→月1万円→月10万円」の主軸',
+    position: '登録者4人、第1〜4話は各1,202〜1,346再生（Studio公式・2026-12-10取得）。毎日投稿中、新形式の第8話ホッキョクグマは本日18:00公開予約',
+    blocker: '新形式を毎日18:00で継続するか、第8〜12話の5類型テストと判定基準の採用は社長確認待ち。素材は無料実写ストック中心（有料素材は買わない）',
+    owners: '葉月（競合調査）・ミンジュ（トレンド）・実（数値分析）・文（台本）・律（編集）・結（方針）・うらら（運用・検収）。公開OKは社長',
+    keywords: ['いきもの', 'ホッキョクグマ', 'カピバラ', 'ikimono', 'VOICEVOX', '四国めたん'],
+  },
+  {
+    slug: 'mbti', name: 'MBTI「ふわっと16タイプ生活」', status: '進行中', asOf: '2026-12-11',
+    goal: '16タイプ動物キャラのコメディShortsで収益化候補の1つ（YouTube先行、将来Instagram展開）',
+    position: '登録者0人、過去28日で視聴48回、第1〜7話は各3〜20回（Studio・2026-12-10取得）。毎日19:00投稿、未投稿ストックあり',
+    blocker: '再生が伸びておらずコメント獲得が課題。公式コメントのピン留めは認証制限のため一旦見送り決定済み',
+    owners: 'うらら（台本・投稿OK取り・改善ループ）。毎回1点だけ変える改善運用',
+    keywords: ['MBTI', 'ふわっと16タイプ', 'fuwa16types', '台本台帳'],
+  },
+  {
+    slug: 'chokichoki', name: '切り抜き「ちょきちょきザウルス」', status: '進行中', asOf: '2026-12-11',
+    goal: 'にじさんじ・鏑木ろこの切り抜きで収益化を目指す（ANYCOLOR切り抜き登録提出済み）',
+    position: 'ep01公開済み、ep02横動画は12/12 19:00公開予約。Shorts月・水・金19:00、横動画土19:00、ストック各1本。登録者数・再生数の公式記録は取れない',
+    blocker: 'SNS展開の担当範囲は選択待ち。完成動画は社長OK前には投稿しない',
+    owners: 'ChatGPT側（台本起こし・タイトル・サムネ）・律（制作）・ミンジュ（SNS）・うらら（検収）・社長（最終OK）',
+    keywords: ['ちょきちょき', '切り抜き', '鏑木ろこ', 'ろべりこ', 'chokichoki'],
+  },
+  {
+    slug: 'zawake', name: 'ざわ家の日常（Instagram漫画）', status: '停滞中', asOf: '2026-12-11',
+    goal: '夫婦日常漫画でInstagramのフォロワー基盤を作る（創作・認知枠）',
+    position: '直近作「スプーンだと食べるのが早い」は12/09に全体却下・未投稿で終了。未投稿候補が保留中。フォロワー数の公式記録は取れない',
+    blocker: '次の題材選定が未定（候補：「最後の一口」ほか）。却下作は社長許可なしに復活させない',
+    owners: 'うらら（構成・画像・キャプション）・社長（題材口述・最終OK）',
+    keywords: ['ざわ家', 'zawake', '夫婦漫画'],
+  },
+  {
+    slug: 'sns-note', name: 'SNS・note副業', status: 'テーマ決定待ち', asOf: '2026-12-11',
+    goal: 'YouTube以外の収益柱。有料note＋Threads集客で月1万円級を狙う（見込みは推定）',
+    position: 'リサーチ完了、note記事試作A/B/C・アイキャッチ・リール型まで作成済み。アカウント未開設・未投稿、収益実績なし',
+    blocker: '推奨テーマ「Claude Codeに管理を任せる会社員の実践記」で進めてよいか、社長の決定待ち',
+    owners: '実（進行管理）・葉月/ミンジュ（調査）・文（試作）・彩（アイキャッチ）・結（1枚サマリ）',
+    keywords: ['副業', '有料記事', 'note記事', 'Threads集客'],
+  },
+  {
+    slug: 'office', name: 'オフィス改善（社内オフィス・基盤）', status: '進行中', asOf: '2026-12-11',
+    goal: '社長が目標を言うだけでチームが自律運転する基盤（全プロジェクトの実行速度を上げる土台）',
+    position: 'オフィス画面稼働中。12/11に完了自動反映・相談/DM・プロジェクト可視化を本番反映。朝会は週1フル＋平日軽量で定常化（初回フル12/14）',
+    blocker: '特になし（匠の残件は社長指示で整理中）',
+    owners: '匠（画面・システム構築）・結（分解・割当）・実（会議進行）・うらら（レビュー・集約）',
+    keywords: ['オフィス', 'ディスパッチャー', '社内SNS', 'task.py', '朝会', '完了自動反映'],
+  },
+];
+function projectOfText(text) {
+  const t = String(text || '');
+  return PROJECTS.find((p) => p.keywords.some((k) => t.includes(k))) || null;
+}
+function buildPjThreads() {
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+  const threads = new Map();
+  for (const ev of state.events) {
+    const root = pjRootOf(ev, byKey);
+    if (!root) continue;
+    const rk = eventKey(root);
+    if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [], slug: parseEvent(root).recipient });
+    threads.get(rk).members.push(ev);
+  }
+  const list = [...threads.values()];
+  for (const t of list) {
+    t.members.sort((a, b) => eventTime(a) - eventTime(b) || Number(eventKey(a)) - Number(eventKey(b)));
+    t.lastAt = t.members.reduce((m, e) => Math.max(m, eventTime(e)), 0);
+  }
+  list.sort((a, b) => b.lastAt - a.lastAt);
+  return list;
+}
+async function postProjectMessage(slug, rootKey, text) {
+  const payload = rootKey
+    ? { employee_id: 'retsu', kind: 'message', text, parent_id: Number(rootKey) }
+    : { employee_id: 'retsu', kind: 'message', text: `【PJ:${slug}】\n${text}` };
+  const { data, error } = await sb.from(EVENTS_TABLE).insert(payload).select('id').single();
+  if (error) throw error;
+  return data && data.id;
+}
+function pjComposer(slug, rootKey, placeholder) {
+  const wrap = document.createElement('div');
+  wrap.className = 'pj-composer';
+  const draftKey = rootKey ? `reply-${rootKey}` : `new-${slug}`;
+  const ta = document.createElement('textarea');
+  ta.rows = 2;
+  ta.maxLength = 4000;
+  ta.placeholder = placeholder;
+  ta.id = `pj-input-${draftKey}`;
+  ta.value = state.pjDrafts[draftKey] || '';
+  ta.addEventListener('input', () => { state.pjDrafts[draftKey] = ta.value; });
+  const mic = document.createElement('button');
+  mic.type = 'button';
+  mic.className = 'mic-btn';
+  mic.textContent = '🎤';
+  mic.setAttribute('aria-label', '音声入力');
+  mic.title = '音声入力';
+  mic.dataset.voiceTarget = ta.id;
+  const send = document.createElement('button');
+  send.type = 'button';
+  send.className = 'pj-send';
+  send.textContent = rootKey ? '返信・指示する' : '話題を立てる';
+  const err = document.createElement('p');
+  err.className = 'banner banner-error';
+  err.hidden = true;
+  send.addEventListener('click', async () => {
+    const text = ta.value.trim();
+    if (!text || send.disabled) return;
+    send.disabled = true;
+    err.hidden = true;
+    try {
+      const id = await postProjectMessage(slug, rootKey, text);
+      delete state.pjDrafts[draftKey];
+      if (!rootKey && id) state.pjOpenThread = String(id);
+      await loadAll();
+    } catch (e) {
+      err.textContent = '送信できませんでした。時間をおいてもう一度お試しください。';
+      err.hidden = false;
+      console.warn('[project]', e && e.message);
+    } finally {
+      send.disabled = false;
+    }
+  });
+  const row = document.createElement('div');
+  row.className = 'pj-composer-row';
+  row.append(mic, send);
+  wrap.append(ta, row, err);
+  setupVoiceButton(mic);
+  return wrap;
+}
+function renderProjects() {
+  const box = $('#project-list');
+  if (!box) return;
+  // 入力中は再描画でフォーカス・下書きを壊さない
+  const active = document.activeElement;
+  if (active && box.contains(active) && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) return;
+  const employees = buildEmployees();
+  const pjThreads = buildPjThreads();
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+
+  const cards = PROJECTS.map((proj) => {
+    const card = document.createElement('article');
+    card.className = 'project-card';
+
+    const head = document.createElement('div');
+    head.className = 'project-head';
+    const name = document.createElement('h3');
+    name.textContent = proj.name;
+    const chip = document.createElement('span');
+    chip.className = 'tl-chip project-status';
+    chip.textContent = proj.status;
+    const asof = document.createElement('span');
+    asof.className = 'muted small';
+    asof.textContent = `${proj.asOf}時点`;
+    head.append(name, chip, asof);
+    card.appendChild(head);
+
+    const dl = document.createElement('dl');
+    dl.className = 'project-dl';
+    const addRow = (label, text) => {
+      const dt = document.createElement('dt'); dt.textContent = label;
+      const dd = document.createElement('dd'); dd.textContent = text;
+      dl.append(dt, dd);
+    };
+    addRow('目標', proj.goal);
+    addRow('現在地', proj.position);
+    addRow('止まっている点', proj.blocker);
+    addRow('担当', proj.owners);
+
+    // いま動いている作業（社員の現在タスクがキーワードに当たるもの）
+    const live = [];
+    for (const e of employees) {
+      if (e.status === 'working' && e.doing && projectOfText(e.doing)?.slug === proj.slug) {
+        live.push(`${e.name}：${String(e.doing).replace(/（ほか\d+件）$/, '')}`);
+      }
+    }
+    const leaderRow = findLeaderRow('urara');
+    if (leaderRow && knownStatus(normalizeStatus(pick(leaderRow, EMPLOYEE_FIELDS.status))) === 'working') {
+      const doing = String(pick(leaderRow, EMPLOYEE_FIELDS.doing) ?? '').trim();
+      if (doing && projectOfText(doing)?.slug === proj.slug) live.push(`うらら：${doing}`);
+    }
+    addRow('いま動いている作業', live.length ? live.join('／') : 'なし（待機中）');
+
+    // 直近の動き（キーワード一致の最新3件、相談・DMは除く）
+    const recent = state.events
+      .filter((e) => !chatRootOf(e, byKey) && projectOfText(pick(e, EVENT_FIELDS.message))?.slug === proj.slug)
+      .slice(0, 3);
+    addRow('直近の動き', recent.length
+      ? recent.map((e) => `${formatTime(pick(e, EVENT_FIELDS.time))} ${displayName(pick(e, EVENT_FIELDS.actor))}：${parseEvent(e).body.replace(/\s+/g, ' ').slice(0, 50)}`).join('\n')
+      : '記録なし');
+    card.appendChild(dl);
+
+    // 話題スレッド
+    const threads = pjThreads.filter((t) => t.slug === proj.slug);
+    const thTitle = document.createElement('h4');
+    thTitle.className = 'pj-threads-title';
+    thTitle.textContent = `話題スレッド（${threads.length}件）`;
+    card.appendChild(thTitle);
+    if (!threads.length) {
+      const none = document.createElement('p');
+      none.className = 'muted small';
+      none.textContent = 'まだありません。下の欄から話題を立てると、結が担当へ割り当ててこのスレッドで進みます。';
+      card.appendChild(none);
+    }
+    for (const t of threads) {
+      const wrap = document.createElement('div');
+      wrap.className = 'pj-thread';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pj-thread-head';
+      const open = state.pjOpenThread === t.key;
+      btn.setAttribute('aria-expanded', String(open));
+      const st = threadStateLabel(t);
+      const subj = document.createElement('span');
+      subj.className = 'pj-thread-subject';
+      subj.textContent = parseEvent(t.root).body.replace(/\s+/g, ' ').slice(0, 60);
+      const meta = document.createElement('span');
+      meta.className = 'muted small';
+      const waiting = awaitingReply(t.members);
+      meta.textContent = `${waiting ? '返信待ち・' : ''}${st.label}・${formatTime(t.lastAt)} ${open ? '▲' : '▼'}`;
+      btn.append(subj, meta);
+      btn.addEventListener('click', () => {
+        state.pjOpenThread = open ? null : t.key;
+        renderProjects();
+      });
+      wrap.appendChild(btn);
+      if (open) {
+        const ol = document.createElement('ol');
+        ol.className = 'timeline sns thread-members';
+        for (const m of t.members) {
+          const kind = norm(pick(m, EVENT_FIELDS.type));
+          if (LIFECYCLE_KINDS.includes(kind) && m !== t.root) ol.appendChild(lifecycleRow(m));
+          else {
+            const li = renderEventItem(m, false);
+            if (m !== t.root) li.classList.add('reply');
+            if (kind === 'done') li.classList.add('done-report');
+            ol.appendChild(li);
+          }
+        }
+        wrap.appendChild(ol);
+        const waitingEv = awaitingReply(t.members);
+        if (waitingEv) wrap.appendChild(waitingIndicator(waitingEv, '結'));
+        wrap.appendChild(pjComposer(proj.slug, t.key, 'この話題に返信・指示する（結が担当へ割り当てます）'));
+      }
+      card.appendChild(wrap);
+    }
+    card.appendChild(pjComposer(proj.slug, null, `「${proj.name}」の新しい話題・指示を書く`));
+    return card;
+  });
+  box.replaceChildren(...cards);
+}
+
+/* ---------- 音声入力（Web Speech API、ブラウザ標準機能のみ） ---------- */
+const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+function setupVoiceButton(btn) {
+  if (!btn || btn.dataset.voiceReady) return;
+  btn.dataset.voiceReady = '1';
+  if (!SpeechRecognitionCtor) {
+    btn.disabled = true;
+    btn.title = 'このブラウザは音声入力に非対応です';
+    btn.classList.add('mic-unsupported');
+    return;
+  }
+  let rec = null;
+  btn.addEventListener('click', () => {
+    const ta = document.getElementById(btn.dataset.voiceTarget);
+    if (!ta) return;
+    if (rec) { rec.stop(); return; }
+    rec = new SpeechRecognitionCtor();
+    rec.lang = 'ja-JP';
+    rec.interimResults = true;
+    rec.continuous = true;
+    const base = ta.value ? `${ta.value.replace(/\s+$/, '')} ` : '';
+    let finalText = '';
+    btn.classList.add('mic-recording');
+    btn.textContent = '⏹';
+    btn.title = '録音中…もう一度押すと止まります';
+    rec.onresult = (ev) => {
+      let interim = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      ta.value = base + finalText + interim;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const finish = () => {
+      btn.classList.remove('mic-recording');
+      btn.textContent = '🎤';
+      btn.title = '音声入力';
+      rec = null;
+      ta.focus();
+    };
+    rec.onend = finish;
+    rec.onerror = finish;
+    try { rec.start(); } catch (e) { finish(); }
+  });
+}
+function setupVoice() {
+  document.querySelectorAll('.mic-btn[data-voice-target]').forEach(setupVoiceButton);
+}
+
 /* ---------- 起動 ---------- */
 async function main() {
   setupTheme();
@@ -1789,6 +2294,7 @@ async function main() {
   setupCompose();
   setupMentions();
   setupChat();
+  setupVoice();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');

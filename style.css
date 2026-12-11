@@ -636,3 +636,99 @@ h1, h2, h3, p { margin: 0; }
   .chat-thread-btn { width: auto; max-width: 220px; flex: none; }
   .chat-messages { max-height: none; }
 }
+
+/* ===== UX改善 2026-12-11: 集約カード / プロジェクト / 処理中表示 / 音声入力 ===== */
+.thread-card {
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 10px 14px 6px;
+  margin-bottom: 12px;
+}
+.thread-card-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding-bottom: 8px; border-bottom: 1px dashed var(--border); margin-bottom: 4px;
+}
+.thread-state[data-status="working"] { background: var(--st-working-bg); color: var(--st-working); }
+.thread-state[data-status="waiting"] { background: var(--st-waiting-bg); color: var(--st-waiting); }
+.thread-state[data-status="blocked"] { background: var(--st-blocked-bg); color: var(--st-blocked); }
+.thread-state[data-status="idle"] { background: var(--st-idle-bg); color: var(--muted); }
+.pj-chip { background: var(--surface-2); font-weight: 700; }
+.thread-card-time { margin-left: auto; }
+.thread-members { max-height: none; overflow: visible; }
+.tl-lifecycle {
+  list-style: none; margin-left: 44px; padding: 3px 0;
+  color: var(--muted); font-size: 13px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tl-item.done-report { background: var(--st-working-bg); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+.thread-more { list-style: none; margin-left: 44px; padding: 4px 0; }
+
+.meeting-head {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: none; border: 0; font: inherit; color: var(--text);
+  cursor: pointer; text-align: left; padding: 4px 0 8px;
+}
+.meeting-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+
+.waiting-indicator {
+  margin: 10px 0 12px; padding: 10px 14px;
+  border: 1px dashed var(--accent); border-radius: 12px;
+  color: var(--accent); font-size: 14px;
+  animation: waiting-pulse 1.6s ease-in-out infinite;
+}
+@keyframes waiting-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.chat-thread-badge.is-waiting { background: var(--st-waiting-bg); color: var(--st-waiting); font-weight: 700; }
+
+.mic-btn {
+  font: inherit; cursor: pointer; flex: none;
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  display: inline-grid; place-items: center; font-size: 18px;
+}
+.mic-btn:hover { border-color: var(--accent); }
+.mic-btn.mic-recording { background: var(--st-blocked-bg); border-color: var(--st-blocked); animation: waiting-pulse 1.2s ease-in-out infinite; }
+.mic-btn.mic-unsupported { opacity: .4; cursor: not-allowed; }
+.sns-compose-row .mic-btn { width: 38px; height: 38px; font-size: 16px; }
+
+.project-list { display: flex; flex-direction: column; gap: 16px; }
+.project-card {
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); padding: 14px 16px;
+}
+.project-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.project-head h3 { font-size: 16px; }
+.project-status { background: var(--surface-2); font-weight: 700; }
+.project-dl {
+  display: grid; grid-template-columns: 8.5em 1fr; gap: 6px 14px; margin: 0 0 12px;
+}
+.project-dl dt { color: var(--muted); font-size: 13px; font-weight: 700; padding-top: 2px; }
+.project-dl dd { margin: 0; white-space: pre-line; }
+.pj-threads-title { margin: 12px 0 6px; font-size: 14px; }
+.pj-thread { border-top: 1px dashed var(--border); padding: 6px 0; }
+.pj-thread-head {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: none; border: 0; font: inherit; color: var(--text);
+  cursor: pointer; text-align: left; padding: 4px 0;
+}
+.pj-thread-subject { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.pj-composer { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pj-composer textarea {
+  font: inherit; resize: vertical; min-height: 44px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+}
+.pj-composer-row { display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+.pj-send {
+  font: inherit; font-weight: 700; cursor: pointer;
+  border: 0; border-radius: 999px; padding: 10px 18px;
+  background: var(--accent); color: var(--accent-text);
+}
+.pj-send:disabled { opacity: .5; cursor: default; }
+@media (max-width: 640px) {
+  .project-dl { grid-template-columns: 1fr; gap: 2px; }
+  .project-dl dt { padding-top: 8px; }
+  .tl-lifecycle, .thread-more { margin-left: 12px; }
+  .timeline.sns .tl-item.reply { margin-left: 16px; }
+}
