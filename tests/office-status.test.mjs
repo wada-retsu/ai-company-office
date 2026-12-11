@@ -88,9 +88,12 @@ async function open(width,height,initialEvents = events) {
   });
   await page.evaluateOnNewDocument((events) => {
     const RealDate = Date;
+    const start = new RealDate('2026-12-11T22:00:00+09:00').getTime();
+    let elapsed = 0;
+    Object.defineProperty(performance, 'now', {value: () => elapsed});
     window.Date = class extends RealDate {
-      constructor(...args) { super(...(args.length ? args : ['2026-12-11T22:00:00+09:00'])); }
-      static now() { return new RealDate('2026-12-11T22:00:00+09:00').getTime(); }
+      constructor(...args) { super(...(args.length ? args : [start + elapsed])); }
+      static now() { return start + elapsed; }
     };
     const session = {user:{id:'local-preview'}};
     const callbacks = {};
@@ -99,8 +102,26 @@ async function open(width,height,initialEvents = events) {
       {id:'yui',slug:'yui',name:'結',status:'waiting',waiting_on:'urara'},
       {id:'takumi',slug:'takumi',name:'匠',status:'working',current_task:'予定の表示確認'},
     ]};
+    let paused = null;
+    let release = null;
+    const queries = {company_events:0, company_employees:0};
+    const failures = new Set();
+    window.previewRefresh = {
+      rows, queries, failures,
+      advance(ms) { elapsed += ms; },
+      visibility(value) {
+        Object.defineProperty(document, 'visibilityState', {configurable:true, value});
+        document.dispatchEvent(new Event('visibilitychange'));
+      },
+      pause() { paused = new Promise(resolve => { release = resolve; }); },
+      release() { paused = null; release(); },
+      realtime(status) { callbacks.channel(status); },
+      heartbeat(status) { callbacks.heartbeat(status); },
+    };
     window.previewEvent = (row) => callbacks.company_events({eventType:'INSERT',new:row});
-    window.supabase = {createClient:() => ({
+    window.supabase = {createClient(_, __, options) {
+      callbacks.heartbeat = options.realtime?.heartbeatCallback;
+      return {
       auth:{
         getSession:async()=>({data:{session}}),
         onAuthStateChange(cb){callbacks.auth=cb; setTimeout(()=>cb('SIGNED_IN',session));},
@@ -109,16 +130,26 @@ async function open(width,height,initialEvents = events) {
       from(table){
         const query = {
           select(){return query;}, order(){return query;}, limit(){return query;},
-          then(resolve){return Promise.resolve({data:rows[table] || [],error:null}).then(resolve);}
+          then(resolve){
+            if (!(table in queries)) return Promise.resolve({data:[],error:null}).then(resolve);
+            queries[table]++;
+            const data = structuredClone(rows[table]);
+            const error = failures.has(table) ? {message:'fixture failure'} : null;
+            return Promise.resolve(paused).then(() => resolve({data,error}));
+          }
         };
         return query;
       },
       channel(){
-        const channel = {on(_,filter,cb){callbacks[filter.table]=cb;return channel;},subscribe(cb){cb('SUBSCRIBED');return channel;}};
+        const channel = {
+          on(_,filter,cb){callbacks[filter.table]=cb;return channel;},
+          subscribe(cb){callbacks.channel=cb; cb('SUBSCRIBED');return channel;},
+        };
         return channel;
       },
       removeChannel(){}
-    })};
+      };
+    }};
   },initialEvents);
   await page.goto(url,{waitUntil:'load',timeout:10000});
   await page.waitForSelector('#timeline .thread-summary',{timeout:5000});
@@ -313,6 +344,108 @@ try {
     fixture(666,'urara','done','実画面確認済み。完了 [task:647] [dedupe:done:647:confirmed]','03:22',null,'12'));
   await checkIncident('最終doneで616起点カードが完了、要確認から外れ、641は作業中','完了',false,true);
   await incident.screenshot({path:path.join(out,'shot-669-fixture-done.png'),fullPage:true});
+
+  const refresh = await open(1440,1000);
+  const queryCount = (count) => refresh.evaluate(count => Object.values(previewRefresh.queries).every(n => n === count), count);
+  const idle = () => refresh.waitForSelector('#refresh-btn[aria-busy="false"]');
+  await check(refresh,'入室時の取得時刻を表示',() => document.querySelector('#last-fetched').textContent === '22:00更新');
+  assert.ok(await queryCount(1));
+  await refresh.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
+  await refresh.evaluate(() => {
+    previewRefresh.advance(500);
+    previewRefresh.pause();
+    previewRefresh.rows.company_employees[0].current_task = '再取得で反映した作業';
+    previewRefresh.rows.company_events.unshift({
+      id:999, employee_id:'nagi', kind:'start', text:'再取得で反映した案件', created_at:'2026-12-11T22:00:00+09:00',
+    });
+  });
+  await refresh.click('#refresh-btn');
+  await check(refresh,'更新ボタンが30秒以内でも両テーブルを取得し、処理中は回転と二重押し防止',() => {
+    const button = document.querySelector('#refresh-btn');
+    button.click();
+    return button.disabled && button.getAttribute('aria-busy') === 'true'
+      && getComputedStyle(button.querySelector('svg')).animationName === 'office-refresh-spin'
+      && Object.values(previewRefresh.queries).every(n => n === 2);
+  });
+  await refresh.evaluate(row => {
+    previewEvent(row);
+    previewRefresh.advance(59_500);
+    previewRefresh.release();
+  }, fixture(998,'nagi','start','取得中に届いた案件','22:01'));
+  await idle();
+  await check(refresh,'再取得した社員と案件、取得中のRealtime差分、完了時刻を画面に反映',() => {
+    const card = document.querySelector('[aria-label="マリナのプロフィールを開く"]').closest('.org-member');
+    const button = document.querySelector('#refresh-btn');
+    return card?.textContent.includes('再取得で反映した作業')
+      && document.querySelector('#timeline').textContent.includes('再取得で反映した案件')
+      && document.querySelector('#timeline').textContent.includes('取得中に届いた案件')
+      && document.querySelector('#last-fetched').textContent === '22:01更新'
+      && !button.disabled && getComputedStyle(button.querySelector('svg')).animationName === 'none';
+  });
+  await refresh.evaluate(() => {
+    previewRefresh.advance(29_999);
+    previewRefresh.visibility('hidden');
+    previewRefresh.visibility('visible');
+    window.dispatchEvent(new Event('focus'));
+  });
+  assert.ok(await queryCount(2));
+  await refresh.evaluate(() => {
+    previewRefresh.advance(1);
+    previewRefresh.visibility('hidden');
+    window.dispatchEvent(new Event('focus'));
+  });
+  assert.ok(await queryCount(2));
+  await refresh.evaluate(() => {
+    previewRefresh.visibility('visible');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await idle();
+  assert.ok(await queryCount(3));
+  checks.push('非表示では取得せず、29.999秒の復帰は間引き、30秒でvisibility復帰し直後のfocusを重複取得しない');
+  await refresh.evaluate(() => {
+    previewRefresh.advance(30_000);
+    previewRefresh.failures.add('company_employees');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await idle();
+  await check(refresh,'focus単独の復帰で再取得。部分失敗時はエラーを出し成功時刻を維持',() =>
+    Object.values(previewRefresh.queries).every(n => n === 4)
+    && !document.querySelector('#data-error').hidden
+    && document.querySelector('#last-fetched').dateTime === '2026-12-11T13:01:30.000Z');
+  await refresh.evaluate(() => previewRefresh.heartbeat('timeout'));
+  await check(refresh,'ハートビートタイムアウトで再接続待ち',() => document.querySelector('#rt-status').title === '再接続待ち');
+  await refresh.evaluate(() => {
+    previewRefresh.realtime('CLOSED');
+  });
+  await check(refresh,'購読終了で未接続',() => document.querySelector('#rt-status').dataset.state === 'off');
+  await refresh.evaluate(() => {
+    previewRefresh.realtime('CHANNEL_ERROR');
+  });
+  await check(refresh,'購読エラーで再接続待ち',() => document.querySelector('#rt-status').dataset.state === 'error');
+  await refresh.evaluate(() => {
+    previewRefresh.failures.clear();
+    previewRefresh.realtime('SUBSCRIBED');
+  });
+  await idle();
+  await check(refresh,'再購読でリアルタイム表示に戻り、間引きを越えて取得',() =>
+    Object.values(previewRefresh.queries).every(n => n === 5)
+    && document.querySelector('#rt-status').dataset.state === 'live'
+    && document.querySelector('#last-fetched').textContent === '22:02更新');
+  await refresh.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await check(refresh,'オフライン通知でリアルタイム表示を解除',() => document.querySelector('#rt-status').dataset.state === 'error');
+
+  for (const [width,height,name] of [[1440,1000,'pc'],[390,844,'mobile']]) {
+    const preview = await open(width,height);
+    await checkLayout(preview, name + ' 679');
+    await check(preview, name + ' 更新時刻・更新ボタン・右端が画面内',() => {
+      return ['#last-fetched','#refresh-btn','#logout-btn'].every(selector => {
+        const rect = document.querySelector(selector).getBoundingClientRect();
+        return rect.width > 0 && rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
+      }) && document.querySelector('#last-fetched').textContent === '22:00更新'
+        && document.querySelector('.brand h1').scrollWidth === document.querySelector('.brand h1').clientWidth;
+    });
+    await preview.screenshot({path:path.join(out,'shot-679-'+name+'.png')});
+  }
   assert.deepEqual(errors, []);
   assert.deepEqual([...failedImages], []);
 } finally {

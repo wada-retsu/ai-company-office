@@ -114,6 +114,13 @@ h1, h2, h3, p { margin: 0; }
 .brand h1 { font-size: 18px; font-weight: 700; white-space: nowrap; }
 .brand-sub { color: var(--muted); font-weight: 500; }
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
+.brand-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+#last-fetched { font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#refresh-btn[aria-busy="true"] { opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  #refresh-btn[aria-busy="true"] .icon { animation: office-refresh-spin .85s linear infinite; }
+}
+@keyframes office-refresh-spin { to { transform: rotate(360deg); } }
 
 .rt-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); padding: 0 6px; }
 .rt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--st-idle); }
@@ -820,7 +827,10 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
   #office-view[data-page="schedule"] #office-aux:has(#aux-week:not([hidden])) { display: block; }
   .topbar-actions { gap: 3px; }
   .office-actions { gap: 3px; }
-  .brand-mark, .rt-status { display: none; }
+  .brand-mark { display: none; }
+  .rt-status { padding: 0 4px; }
+  .brand-heading { flex-direction: column; gap: 0; }
+  .brand-heading h1 { max-width: 100%; }
   .nav-toggle { width: 34px; }
   button.nav-toggle .icon, button.side-close .icon { width: 20px; height: 20px; }
   button.nav-toggle, button.side-close { gap: 0; padding: 0; }

@@ -1738,6 +1738,9 @@ function setupTimelineFilter() {
 
 /* ---------- データ取得 ---------- */
 let sb = null;
+const RESUME_REFRESH_INTERVAL = 30_000;
+let activeRefresh = null;
+let lastRefreshAttempt = -Infinity;
 
 /** 画面には分かりやすい文だけを出し、技術的な詳細はコンソールとツールチップに回す */
 function showDataError(msg, detail) {
@@ -1748,7 +1751,7 @@ function showDataError(msg, detail) {
   if (detail) console.warn('[data]', detail);
 }
 
-async function loadAll() {
+async function loadAll(refresh) {
   const [emp, evs] = await Promise.all([
     sb.from(EMPLOYEES_TABLE).select('*'),
     sb.from(EVENTS_TABLE).select('*').order(EVENT_FIELDS.time[0], { ascending: false }).limit(EVENTS_LIMIT),
@@ -1756,20 +1759,21 @@ async function loadAll() {
 
   const errors = [];
   if (emp.error) errors.push(`${EMPLOYEES_TABLE}: ${emp.error.message}`);
-  else {
-    state.employeeRows = new Map();
-    for (const row of emp.data) {
-      const id = rowId(row);
-      if (id) state.employeeRows.set(id, row);
-    }
-  }
-
   let events = evs.data;
   if (evs.error) {
     // created_at 列が無い場合は並び替え無しで取り直し、クライアント側で並べる
     const retry = await sb.from(EVENTS_TABLE).select('*').limit(EVENTS_LIMIT * 5);
     if (retry.error) { errors.push(`${EVENTS_TABLE}: ${evs.error.message}`); events = null; }
     else events = retry.data;
+  }
+  if (activeRefresh !== refresh) return false;
+
+  if (!emp.error) {
+    state.employeeRows = new Map();
+    for (const row of emp.data) {
+      const id = rowId(row);
+      if (id) state.employeeRows.set(id, row);
+    }
   }
   if (events) {
     state.events = [...events].sort((a, b) => eventTime(b) - eventTime(a)).slice(0, EVENTS_LIMIT);
@@ -1779,15 +1783,81 @@ async function loadAll() {
   showDataError(errors.length ? '一部のデータを読み込めませんでした。時間をおいて再読み込みしてください。続く場合はうららに伝えてください。' : '', errors.join(' / '));
   renderEmployees();
   renderTimeline();
-  loadCredits();
+  loadCredits().catch((error) => console.warn('[credits]', error));
   state.firstLoadDone = true;
+  return errors.length === 0;
+}
+
+function setRefreshBusy(busy) {
+  const button = $('#refresh-btn');
+  button.disabled = busy;
+  button.setAttribute('aria-busy', String(busy));
+}
+
+async function refreshOffice(source) {
+  if (!state.userId) return;
+  if (activeRefresh) {
+    if (source === 'reconnect') activeRefresh.reconnect = true;
+    return;
+  }
+  if (source === 'resume' && performance.now() - lastRefreshAttempt < RESUME_REFRESH_INTERVAL) return;
+
+  const refresh = { changes: [], reconnect: false };
+  activeRefresh = refresh;
+  setRefreshBusy(true);
+  try {
+    if (await loadAll(refresh) && activeRefresh === refresh) {
+      const fetched = new Date();
+      const time = $('#last-fetched');
+      time.dateTime = fetched.toISOString();
+      time.title = `最終取得: ${fetched.toLocaleString('ja-JP')}`;
+      time.textContent = `${formatTime(fetched)}更新`;
+      time.hidden = false;
+    }
+  } catch (error) {
+    if (activeRefresh === refresh) {
+      showDataError('データを読み込めませんでした。時間をおいて再読み込みしてください。', error.message);
+    }
+  } finally {
+    if (activeRefresh === refresh) {
+      activeRefresh = null;
+      lastRefreshAttempt = performance.now();
+      setRefreshBusy(false);
+      // 取得中に届いた差分もスナップショット反映後に適用する。
+      for (const [handler, payload] of refresh.changes) handler(payload);
+      if (refresh.reconnect) void refreshOffice('reconnect');
+    }
+  }
+}
+
+function applyOfficeChange(handler, payload) {
+  if (activeRefresh) activeRefresh.changes.push([handler, payload]);
+  else handler(payload);
+}
+
+function setupOfficeRefresh() {
+  const resume = () => {
+    if (!state.userId || document.visibilityState !== 'visible') return;
+    if (navigator.onLine === false || sb.realtime?.isConnected() === false) markRealtimeInterrupted();
+    void refreshOffice('resume');
+  };
+  $('#refresh-btn').addEventListener('click', () => void refreshOffice('manual'));
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('focus', resume);
+  window.addEventListener('offline', markRealtimeInterrupted);
+}
+
+function markRealtimeInterrupted() {
+  if (state.channel && $('#rt-status').dataset.state !== 'off') setRtStatus('error');
 }
 
 function setRtStatus(s) {
   const el = $('#rt-status');
   const labels = { off: '未接続', connecting: '接続中…', live: 'リアルタイム', error: '再接続待ち' };
   el.dataset.state = s;
-  el.querySelector('.rt-label').textContent = labels[s] || s;
+  el.title = labels[s] || s;
+  el.setAttribute('aria-label', el.title);
+  el.querySelector('.rt-label').textContent = el.title;
 }
 
 function handleEmployeeChange(payload) {
@@ -1836,30 +1906,35 @@ function subscribe() {
   unsubscribe();
   setRtStatus('connecting');
   let hasConnected = false;
-  state.channel = sb
+  const channel = sb
     .channel('office-realtime')
-    .on('postgres_changes', { event: '*', schema: 'public', table: EMPLOYEES_TABLE }, handleEmployeeChange)
-    .on('postgres_changes', { event: '*', schema: 'public', table: EVENTS_TABLE }, handleEventChange)
-    .subscribe((status, err) => {
-      if (status === 'SUBSCRIBED') {
-        setRtStatus('live');
-        // 再接続時は切断中の取りこぼしを埋めるため1回だけ再取得（定期ポーリングではない）
-        if (hasConnected) loadAll().catch((e) => showDataError('データを読み込み直せませんでした。再読み込みしてください。', e.message));
-        hasConnected = true;
-      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-        setRtStatus('error');
-        if (err) console.warn('[realtime]', status, err);
-      } else if (status === 'CLOSED') {
-        setRtStatus('off');
-      }
+    .on('postgres_changes', { event: '*', schema: 'public', table: EMPLOYEES_TABLE }, (payload) => {
+      if (state.channel === channel) applyOfficeChange(handleEmployeeChange, payload);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: EVENTS_TABLE }, (payload) => {
+      if (state.channel === channel) applyOfficeChange(handleEventChange, payload);
     });
+  state.channel = channel;
+  channel.subscribe((status, err) => {
+    if (state.channel !== channel) return;
+    if (status === 'SUBSCRIBED') {
+      setRtStatus(navigator.onLine ? 'live' : 'error');
+      // 再接続時は切断中の取りこぼしを埋めるため1回だけ再取得（定期ポーリングではない）
+      if (hasConnected) void refreshOffice('reconnect');
+      hasConnected = true;
+    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      setRtStatus('error');
+      if (err) console.warn('[realtime]', status, err);
+    } else if (status === 'CLOSED') {
+      setRtStatus('off');
+    }
+  });
 }
 
 function unsubscribe() {
-  if (state.channel) {
-    sb.removeChannel(state.channel);
-    state.channel = null;
-  }
+  const channel = state.channel;
+  state.channel = null;
+  if (channel) sb.removeChannel(channel);
   setRtStatus('off');
 }
 
@@ -1876,27 +1951,30 @@ function setupLeaderAvatars() {
 setupLeaderAvatars();
 
 /* ---------- 画面切替・認証 ---------- */
-async function enterOffice(session) {
+function enterOffice(session) {
   if (state.userId === session.user.id) return; // 二重起動防止（トークン更新など）
+  if (state.userId) leaveOffice();
   state.userId = session.user.id;
   $('#login-view').hidden = true;
   $('#office-view').hidden = false;
   $('#logout-btn').hidden = false;
+  $('#refresh-btn').hidden = false;
   showSideNav(true);
   showOfficePage('home');
   renderEmployees(); // 名簿だけ先に表示
   renderTimeline();
-  try {
-    await loadAll();
-  } catch (e) {
-    showDataError('データを読み込めませんでした。時間をおいて再読み込みしてください。', e.message);
-  }
+  void refreshOffice('enter');
   subscribe();
 }
 
 function leaveOffice() {
   unsubscribe();
   state.userId = null;
+  activeRefresh = null;
+  lastRefreshAttempt = -Infinity;
+  setRefreshBusy(false);
+  $('#last-fetched').hidden = true;
+  $('#refresh-btn').hidden = true;
   state.employeeRows = new Map();
   state.events = [];
   state.eventIds = new Set();
@@ -2408,6 +2486,11 @@ async function main() {
 
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    realtime: {
+      heartbeatCallback(status) {
+        if (status === 'timeout') markRealtimeInterrupted();
+      },
+    },
   });
   setupLogin();
   setupDetail();
@@ -2415,6 +2498,7 @@ async function main() {
 
   setupCalendar();
   setupOfficeNavigation();
+  setupOfficeRefresh();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');
