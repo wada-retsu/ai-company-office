@@ -2432,7 +2432,7 @@ document.addEventListener('focusout', (ev) => {
  * event 384: 無音・一時エラー・ブラウザ都合で認識が終わっても、ユーザーが止めるまで自動で再開する。
  * - 致命的エラー（権限拒否・非対応・マイク無し）では再開しない。短時間の連続失敗は遅延を伸ばし、上限で止める。
  * - 認識セッションごとに results を先頭から組み立て直す（resultIndex に頼らない）。
- *   終了時に確定＋未確定の残りを入力欄に確定させ、次のセッションは新しい結果だけを足すので重複しない。
+ *   WebKit では終了時までに final になった結果だけを次のセッションへ持ち越す。
  * - 句読点は足さない。英数字どうしが接するときだけ半角空白を入れる。
  * 音声はブラウザ標準の音声認識（Chrome は Google、Safari は Apple のサービス）で処理され、このアプリから他所へは送らない。 */
 const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -2728,7 +2728,7 @@ function setupVoiceButton(btn) {
   };
 
   // 入力欄へ書く。ユーザーが録音中に入力欄を編集・送信していたら、その内容を新しい土台にする
-  const write = () => {
+  const write = (includeInterim = true) => {
     const ta = getTa();
     if (!s || !ta || !s.rec) return;
     if (ta.value !== s.lastWritten) {
@@ -2737,7 +2737,7 @@ function setupVoiceButton(btn) {
       s.consumed = s.writtenLen; // 画面に出ていた分は扱い済みとする（送信済みの文を再度足さない）
     }
     const { fin, interim } = s.results ? voiceCollect(s.results, s.consumed) : { fin: '', interim: '' };
-    const spoken = voiceJoin(fin, interim);
+    const spoken = includeInterim ? voiceJoin(fin, interim) : fin;
     let base = s.committed;
     if (spoken && s.needSpace && base && !/\s$/.test(base)) base += ' '; // 既存の文の後ろに足すときは従来どおり半角空白1つ
     const next = spoken ? voiceJoin(base, spoken) : s.committed;
@@ -2766,10 +2766,10 @@ function setupVoiceButton(btn) {
     },
   });
 
-  // セッション終了時：表示中の確定＋未確定をすべて入力欄に確定させる（取りこぼし防止）
+  // WebKit の短い認識が終わったら、final にならなかったプレビューは次の発話へ持ち越さない。
   const commitSession = () => {
     if (!s) return;
-    write();
+    write(!VOICE_WEBKIT_ONLY);
     const ta = getTa();
     if (ta && ta.value !== s.committed) { s.committed = ta.value; s.needSpace = false; }
     s.lastWritten = ta ? ta.value : s.committed;
@@ -2786,8 +2786,9 @@ function setupVoiceButton(btn) {
     const st = s;
     clearTimeout(st.restartTimer);
     clearTimeout(st.stopGuard);
-    st.gen++; // 古いインスタンスのイベントを無視する
-    if (st.rec) { try { st.rec.abort(); } catch (e) { /* 既に終了 */ } }
+    const rec = st.rec;
+    st.rec = null; // abort や終了後に届いた古いイベントを無視する
+    if (rec) { try { rec.abort(); } catch (e) { /* 既に終了 */ } }
     stopVoiceWave(st.wave); // 波形は録音停止で消す
     s = null;
     if (activeVoice && activeVoice.btn === btn) activeVoice = null;
@@ -2815,7 +2816,6 @@ function setupVoiceButton(btn) {
 
   const startSession = () => {
     if (!s || !s.want) return;
-    const gen = ++s.gen;
     const rec = new SpeechRecognitionCtor();
     rec.lang = 'ja-JP';
     rec.interimResults = true;
@@ -2825,7 +2825,7 @@ function setupVoiceButton(btn) {
     s.sessionStart = Date.now();
     s.gotResult = false;
     s.lastError = '';
-    const mine = () => s && s.gen === gen;
+    const mine = () => s && s.rec === rec;
     rec.onstart = () => { if (mine() && s.want) show('listening'); };
     rec.onaudiostart = () => {
       if (!mine()) return;
@@ -2899,7 +2899,7 @@ function setupVoiceButton(btn) {
     if (activeVoice && activeVoice.btn !== btn) activeVoice.stop();
     clearTimeout(errTimer);
     s = {
-      want: true, rec: null, gen: 0, results: null, resultsLen: 0, writtenLen: 0, consumed: 0,
+      want: true, rec: null, results: null, resultsLen: 0, writtenLen: 0, consumed: 0,
       committed: ta.value, lastWritten: ta.value, needSpace: !!ta.value,
       quickFails: 0, restarts: 0, lastHeard: Date.now(), fatal: '',
       restartTimer: null, stopGuard: null, sessionStart: 0, gotResult: false, lastError: '',
