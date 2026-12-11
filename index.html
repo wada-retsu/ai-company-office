@@ -187,7 +187,7 @@
             <span class="muted small">返信・添付もここから送れます</span>
             <span class="compose-actions">
               <input id="sns-file" type="file" multiple hidden>
-              <button type="button" class="mic-btn" data-voice-target="sns-input" aria-label="音声入力" title="音声入力"><svg class="icon" aria-hidden="true"><use href="#icon-mic"/></svg></button>
+              <button type="button" class="mic-btn icon-btn" data-voice-target="sns-input" aria-label="音声入力" title="音声入力"><svg class="icon" aria-hidden="true"><use href="#icon-mic"/></svg></button>
               <button id="sns-attach" type="button" class="attach-btn" aria-label="ファイルを添付"><svg class="icon" aria-hidden="true"><use href="#icon-attach_file"/></svg>添付</button>
               <button id="sns-send" type="button">投稿する</button>
             </span>
@@ -245,8 +245,8 @@
             <form id="chat-composer" class="chat-composer">
               <div class="chat-input-row">
                 <textarea id="chat-input" rows="2" maxlength="4000" placeholder="全体のことを結に聞く・相談する"></textarea>
-                <button type="button" class="mic-btn" data-voice-target="chat-input" aria-label="音声入力" title="音声入力"><svg class="icon" aria-hidden="true"><use href="#icon-mic"/></svg></button>
-                <button id="chat-send" type="submit" aria-label="送信"><svg class="icon" aria-hidden="true"><use href="#icon-send"/></svg></button>
+                <button type="button" class="mic-btn icon-btn" data-voice-target="chat-input" aria-label="音声入力" title="音声入力"><svg class="icon" aria-hidden="true"><use href="#icon-mic"/></svg></button>
+                <button id="chat-send" class="icon-btn icon-btn--send" type="submit" aria-label="送信"><svg class="icon" aria-hidden="true"><use href="#icon-send"/></svg></button>
               </div>
               <p id="chat-error" class="banner banner-error" role="alert" hidden></p>
             </form>

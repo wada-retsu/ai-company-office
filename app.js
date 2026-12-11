@@ -1556,6 +1556,7 @@ function renderPendingFiles(c) {
     label.title = item.file.name;
     const rm = document.createElement('button');
     rm.type = 'button';
+    rm.className = 'icon-btn';
     rm.appendChild(iconSvg('close'));
     rm.setAttribute('aria-label', `${item.file.name} を外す`);
     rm.addEventListener('click', () => { c.pending.splice(i, 1); renderPendingFiles(c); });
@@ -2074,7 +2075,7 @@ function pjComposer(slug, rootKey, placeholder) {
   ta.addEventListener('input', () => { state.pjDrafts[draftKey] = ta.value; });
   const mic = document.createElement('button');
   mic.type = 'button';
-  mic.className = 'mic-btn';
+  mic.className = 'mic-btn icon-btn';
   mic.appendChild(iconSvg('mic'));
   mic.setAttribute('aria-label', '音声入力');
   mic.title = '音声入力';

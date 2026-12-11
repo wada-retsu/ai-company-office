@@ -760,7 +760,7 @@ h1, h2, h3, p { margin: 0; }
 .tab-icon { width: 18px; height: 18px; }
 .mic-btn .icon { width: 20px; height: 20px; }
 .sns-compose-row .mic-btn .icon { width: 18px; height: 18px; }
-.chat-input-row button .icon { width: 20px; height: 20px; vertical-align: middle; }
+.chat-input-row button .icon { width: 20px; height: 20px; }
 .chat-new-btn { display: inline-flex; align-items: center; gap: 6px; }
 .attach-btn { display: inline-flex; align-items: center; gap: 4px; }
 .att-chip { gap: 5px; }
@@ -771,6 +771,14 @@ h1, h2, h3, p { margin: 0; }
 .tl-att-count .icon { width: 14px; height: 14px; }
 .att-broken { display: inline-flex; align-items: center; gap: 5px; }
 .modal-close { display: inline-grid; place-items: center; }
+/* アイコンだけの丸ボタン（マイク・送信・添付チップの×など）：中身を枠の中央に置く（event 379）
+   原因：button の既定 padding（1px 6px）や行ごとの button 共通指定（.sns-compose-row button の 7px 18px）が
+   小さい丸ボタンに残って中身の枠が右に片寄っていた／送信ボタンは grid 未適用で SVG がインライン扱いになり、行の baseline 基準で下にずれていた。
+   行ごとの共通指定（.chat-input-row button / .sns-compose-row button と同じ詳細度）より後ろに置いて上書きする。 */
+button.icon-btn { display: inline-grid; place-items: center; padding: 0; line-height: 0; }
+button.icon-btn > .icon { display: block; vertical-align: 0; }
+/* 送信（右向き三角）は外接枠の中央だと重心が左に寄って見えるため、アイコン幅の 5%（20px で 1px）右へ寄せて光学的な中央にする */
+button.icon-btn--send > .icon { transform: translateX(5%); }
 .icon-credit { text-align: center; padding: 18px 0 6px; font-size: 11px; }
 @media (max-width: 760px) {
   .tab-icon { width: 22px; height: 22px; }
