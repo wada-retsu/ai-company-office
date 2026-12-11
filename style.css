@@ -110,7 +110,7 @@ h1, h2, h3, p { margin: 0; }
   border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.brand-mark { font-size: 22px; }
+/* .brand-mark はアイコン節で定義 */
 .brand h1 { font-size: 18px; font-weight: 700; white-space: nowrap; }
 .brand-sub { color: var(--muted); font-weight: 500; }
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
@@ -734,7 +734,7 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* スマホ：タブを下部固定バー（アイコン付き）にする（社長指示 event 300） */
-.tab-icon { font-size: 15px; line-height: 1; }
+/* .tab-icon はアイコン節で定義 */
 @media (max-width: 760px) {
   .tabs {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
@@ -747,6 +747,31 @@ h1, h2, h3, p { margin: 0; }
     padding: 6px 8px; border-color: transparent; background: none;
   }
   .tabs button.active { background: var(--surface-2); color: var(--text); border-color: var(--border); }
-  .tab-icon { font-size: 20px; }
+  /* .tab-icon サイズはアイコン節のメディアクエリで定義 */
   body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
+
+/* ===== アイコン（Material Symbols） ===== */
+.icon { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; vertical-align: -0.22em; }
+.brand-mark { display: inline-flex; color: var(--accent); }
+.brand-mark .icon { width: 26px; height: 26px; }
+#theme-icon { display: inline-flex; }
+#theme-icon .icon { width: 18px; height: 18px; }
+.tab-icon { width: 18px; height: 18px; }
+.mic-btn .icon { width: 20px; height: 20px; }
+.sns-compose-row .mic-btn .icon { width: 18px; height: 18px; }
+.chat-input-row button .icon { width: 20px; height: 20px; vertical-align: middle; }
+.chat-new-btn { display: inline-flex; align-items: center; gap: 6px; }
+.attach-btn { display: inline-flex; align-items: center; gap: 4px; }
+.att-chip { gap: 5px; }
+.att-pending label, .att-pending span { display: inline-flex; align-items: center; gap: 4px; }
+.att-pending button { display: inline-grid; place-items: center; }
+.att-pending button .icon { width: 13px; height: 13px; }
+.tl-att-count { display: inline-flex; align-items: center; gap: 2px; }
+.tl-att-count .icon { width: 14px; height: 14px; }
+.att-broken { display: inline-flex; align-items: center; gap: 5px; }
+.modal-close { display: inline-grid; place-items: center; }
+.icon-credit { text-align: center; padding: 18px 0 6px; font-size: 11px; }
+@media (max-width: 760px) {
+  .tab-icon { width: 22px; height: 22px; }
 }

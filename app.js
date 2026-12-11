@@ -112,6 +112,17 @@ const state = {
 };
 
 /* ---------- ユーティリティ ---------- */
+/* アイコン（Material Symbols, Apache License 2.0。スプライトは index.html 内 #icon-*） */
+function iconSvg(name, cls) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', cls || 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#icon-${name}`);
+  svg.appendChild(use);
+  return svg;
+}
+
 function pick(row, candidates) {
   if (!row) return undefined;
   for (const c of candidates) {
@@ -813,7 +824,7 @@ function renderAttachments(list) {
       img.loading = 'lazy';
       img.alt = a.name;
       img.src = a.url;
-      img.onerror = () => { link.classList.add('att-broken'); link.textContent = `🖼️ ${a.name}`; };
+      img.onerror = () => { link.classList.add('att-broken'); link.replaceChildren(iconSvg('image'), document.createTextNode(` ${a.name}`)); };
       link.appendChild(img);
       box.appendChild(link);
     } else if (a.kind === 'video') {
@@ -831,7 +842,7 @@ function renderAttachments(list) {
       chip.href = a.url;
       chip.target = '_blank';
       chip.rel = 'noopener noreferrer';
-      chip.textContent = `📄 ${a.name}`;
+      chip.append(iconSvg('description'), document.createTextNode(a.name));
       chip.title = a.name;
       box.appendChild(chip);
     }
@@ -901,7 +912,7 @@ function renderEventItem(ev, isNew, opts = {}) {
   if (parsed.attachments.length) {
     const ac = document.createElement('span');
     ac.className = 'tl-att-count';
-    ac.textContent = `📎${parsed.attachments.length}`;
+    ac.append(iconSvg('attach_file'), document.createTextNode(String(parsed.attachments.length)));
     ac.title = `添付 ${parsed.attachments.length}件`;
     meta.appendChild(ac);
   }
@@ -1024,11 +1035,12 @@ function updateWaitingIndicator(el) {
   const sec = Math.max(0, Math.floor((Date.now() - since) / 1000));
   const name = el.dataset.waitingName || '相手';
   const elapsed = sec < 60 ? `${sec}秒` : `${Math.floor(sec / 60)}分${sec % 60}秒`;
-  el.textContent = sec < 20
-    ? `✓ 受け付けました。${name}に届いています…（${elapsed}）`
+  const msg = sec < 20
+    ? `受け付けました。${name}に届いています…（${elapsed}）`
     : sec < 600
-      ? `✓ 受け付けました。${name}が考えています…（${elapsed}）`
-      : `✓ 受け付けていますが、返信が遅れています（${elapsed}）。続く場合はうららに伝えてください`;
+      ? `受け付けました。${name}が考えています…（${elapsed}）`
+      : `受け付けていますが、返信が遅れています（${elapsed}）。続く場合はうららに伝えてください`;
+  el.replaceChildren(iconSvg('check'), document.createTextNode(` ${msg}`));
 }
 setInterval(() => {
   document.querySelectorAll('.waiting-indicator').forEach(updateWaitingIndicator);
@@ -1288,8 +1300,8 @@ function lifecycleRow(ev) {
   const name = person ? person.name : '';
   const body = parseEvent(ev).body.replace(/^【開始】/, '').replace(/^【待ち】/, '');
   const firstLine = body.split('\n')[0];
-  const icon = kind === 'start' ? '▶ 開始' : kind === 'progress' ? '… 進捗' : '⚠ 要確認';
-  li.textContent = `${icon}${name ? `（${name}）` : ''}：${firstLine}`;
+  const step = kind === 'start' ? ['play_arrow', '開始'] : kind === 'progress' ? ['more_horiz', '進捗'] : ['warning', '要確認'];
+  li.append(iconSvg(step[0]), document.createTextNode(` ${step[1]}${name ? `（${name}）` : ''}：${firstLine}`));
   li.title = body;
   return li;
 }
@@ -1540,11 +1552,11 @@ function renderPendingFiles(c) {
     const chip = document.createElement('span');
     chip.className = 'att-pending';
     const label = document.createElement('span');
-    label.textContent = `📎 ${item.file.name}`;
+    label.append(iconSvg('attach_file'), document.createTextNode(item.file.name));
     label.title = item.file.name;
     const rm = document.createElement('button');
     rm.type = 'button';
-    rm.textContent = '✕';
+    rm.appendChild(iconSvg('close'));
     rm.setAttribute('aria-label', `${item.file.name} を外す`);
     rm.addEventListener('click', () => { c.pending.splice(i, 1); renderPendingFiles(c); });
     chip.append(label, rm);
@@ -1701,7 +1713,7 @@ function renderMeetings() {
     title.textContent = parseEvent(ev).body.replace(/\s+/g, ' ').slice(0, 60);
     const meta = document.createElement('span');
     meta.className = 'muted small';
-    meta.textContent = `${formatTime(pick(ev, EVENT_FIELDS.time))}・発言${members.length}件 ${expanded ? '▲' : '▼'}`;
+    meta.append(document.createTextNode(`${formatTime(pick(ev, EVENT_FIELDS.time))}・発言${members.length}件 `), iconSvg(expanded ? 'expand_less' : 'expand_more'));
     headBtn.append(tag, title, meta);
     headBtn.addEventListener('click', () => {
       state.meetingsTouched = true;
@@ -1939,7 +1951,7 @@ function setupLogin() {
 /* ---------- テーマ（自動 → ライト → ダーク） ---------- */
 function setupTheme() {
   const order = ['auto', 'light', 'dark'];
-  const icons = { auto: '🖥️', light: '☀️', dark: '🌙' };
+  const icons = { auto: 'brightness_auto', light: 'light_mode', dark: 'dark_mode' };
   const labels = { auto: '自動', light: 'ライト', dark: 'ダーク' };
   let current = 'auto';
   try { current = localStorage.getItem('office-theme') || 'auto'; } catch (e) { /* noop */ }
@@ -1948,7 +1960,7 @@ function setupTheme() {
   const apply = () => {
     if (current === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', current);
-    $('#theme-icon').textContent = icons[current];
+    const themeUse = $('#theme-icon use'); if (themeUse) themeUse.setAttribute('href', `#icon-${icons[current]}`);
     $('#theme-label').textContent = labels[current];
     $('#theme-toggle').setAttribute('aria-label', `テーマ切替（現在: ${labels[current]}）`);
     try {
@@ -2063,7 +2075,7 @@ function pjComposer(slug, rootKey, placeholder) {
   const mic = document.createElement('button');
   mic.type = 'button';
   mic.className = 'mic-btn';
-  mic.textContent = '🎤';
+  mic.appendChild(iconSvg('mic'));
   mic.setAttribute('aria-label', '音声入力');
   mic.title = '音声入力';
   mic.dataset.voiceTarget = ta.id;
@@ -2188,7 +2200,7 @@ function renderProjects() {
       const meta = document.createElement('span');
       meta.className = 'muted small';
       const waiting = awaitingReply(t.members);
-      meta.textContent = `${waiting ? '返信待ち・' : ''}${st.label}・${formatTime(t.lastAt)} ${open ? '▲' : '▼'}`;
+      meta.append(document.createTextNode(`${waiting ? '返信待ち・' : ''}${st.label}・${formatTime(t.lastAt)} `), iconSvg(open ? 'expand_less' : 'expand_more'));
       btn.append(subj, meta);
       btn.addEventListener('click', () => {
         state.pjOpenThread = open ? null : t.key;
@@ -2244,7 +2256,7 @@ function setupVoiceButton(btn) {
     const base = ta.value ? `${ta.value.replace(/\s+$/, '')} ` : '';
     let finalText = '';
     btn.classList.add('mic-recording');
-    btn.textContent = '⏹';
+    btn.replaceChildren(iconSvg('stop'));
     btn.title = '録音中…もう一度押すと止まります';
     rec.onresult = (ev) => {
       let interim = '';
@@ -2258,7 +2270,7 @@ function setupVoiceButton(btn) {
     };
     const finish = () => {
       btn.classList.remove('mic-recording');
-      btn.textContent = '🎤';
+      btn.replaceChildren(iconSvg('mic'));
       btn.title = '音声入力';
       rec = null;
       ta.focus();
