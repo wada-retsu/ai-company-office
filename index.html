@@ -47,9 +47,16 @@
     <symbol id="icon-more_horiz" viewBox="0 -960 960 960"><path d="M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z"/></symbol>
     <symbol id="icon-warning" viewBox="0 -960 960 960"><path d="m40-120 440-760 440 760H40Zm138-80h604L480-720 178-200Zm302-40q17 0 28.5-11.5T520-280q0-17-11.5-28.5T480-320q-17 0-28.5 11.5T440-280q0 17 11.5 28.5T480-240Zm-40-120h80v-200h-80v200Zm40-100Z"/></symbol>
     <symbol id="icon-logout" viewBox="0 -960 960 960"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h280v80H200Zm440-160-55-58 102-102H360v-80h327L585-622l55-58 200 200-200 200Z"/></symbol>
+    <symbol id="icon-menu" viewBox="0 -960 960 960"><path d="M120-240v-80h720v80H120Zm0-200v-80h720v80H120Zm0-200v-80h720v80H120Z"/></symbol>
+    <symbol id="icon-search" viewBox="0 -960 960 960"><path d="M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></symbol>
+    <symbol id="icon-chevron_right" viewBox="0 -960 960 960"><path d="M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z"/></symbol>
+    <symbol id="icon-push_pin" viewBox="0 -960 960 960"><path d="m640-480 80 80v80H520v240l-40 40-40-40v-240H240v-80l80-80v-280h-40v-80h400v80h-40v280Zm-286 80h252l-46-46v-314H400v314l-46 46Zm126 0Z"/></symbol>
+    <symbol id="icon-left_panel_close" viewBox="0 -960 960 960"><path d="M660-320v-320L500-480l160 160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm120-80v-560H200v560h120Zm80 0h360v-560H400v560Zm-80 0H200h120Z"/></symbol>
+    <symbol id="icon-left_panel_open" viewBox="0 -960 960 960"><path d="M500-640v320l160-160-160-160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm120-80v-560H200v560h120Zm80 0h360v-560H400v560Zm-80 0H200h120Z"/></symbol>
   </svg>
   <header class="topbar">
     <div class="brand">
+      <button id="nav-toggle" class="btn btn-ghost icon-btn nav-toggle" type="button" aria-label="スレッド一覧を開く" title="スレッド一覧" aria-controls="side-nav" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#icon-menu"/></svg></button>
       <span class="brand-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-apartment"/></svg></span>
       <h1>AIカンパニー <span class="brand-sub">オフィス</span></h1>
     </div>
@@ -60,9 +67,34 @@
       <button id="theme-toggle" class="btn btn-ghost" type="button" aria-label="テーマ切替">
         <span id="theme-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-brightness_auto"/></svg></span><span id="theme-label" class="hide-sm">自動</span>
       </button>
-      <button id="logout-btn" class="btn btn-ghost" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>ログアウト</button>
+      <button id="logout-btn" class="btn btn-ghost" type="button" aria-label="ログアウト" title="ログアウト" hidden><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg><span class="hide-sm">ログアウト</span></button>
     </div>
   </header>
+
+  <!-- 左ナビ（event 403）：PC＝アイコンレール＋サイドバー（サイドバーは開閉可）／スマホ＝左上ボタンで開くドロワー -->
+  <div id="nav-backdrop" class="nav-backdrop" hidden></div>
+  <aside id="side-nav" class="side-nav" aria-label="タブとスレッド一覧" hidden>
+    <nav class="side-rail" aria-label="タブ">
+      <button type="button" data-tab="office"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-apartment"/></svg><span class="rail-label">オフィス</span></button>
+      <button type="button" data-tab="projects"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-folder"/></svg><span class="rail-label">プロジェクト</span></button>
+      <button type="button" data-tab="chat"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-forum"/></svg><span class="rail-label">メインチャット</span></button>
+      <button type="button" data-tab="sns"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-newspaper"/></svg><span class="rail-label">社内SNS</span><span id="rail-sns-badge" class="tab-badge rail-badge" hidden>0</span></button>
+      <button type="button" data-tab="meetings"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-groups"/></svg><span class="rail-label">会議</span></button>
+    </nav>
+    <div class="side-panel">
+      <div class="side-panel-head">
+        <h2 id="side-title" class="side-title">スレッド</h2>
+        <button id="nav-close" class="btn btn-ghost icon-btn side-close" type="button" aria-label="スレッド一覧を閉じる" title="閉じる"><svg class="icon" aria-hidden="true"><use href="#icon-left_panel_close"/></svg></button>
+      </div>
+      <div id="side-actions" class="side-actions"></div>
+      <label class="side-search">
+        <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
+        <span class="visually-hidden">スレッドを検索</span>
+        <input id="side-search" type="search" placeholder="スレッドを検索" autocomplete="off">
+      </label>
+      <div id="side-tree" class="side-tree"></div>
+    </div>
+  </aside>
 
   <!-- ログイン画面 -->
   <main id="login-view" class="login-view" hidden>

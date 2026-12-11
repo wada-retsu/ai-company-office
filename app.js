@@ -109,6 +109,10 @@ const state = {
   expandedMeetings: new Set(), // 会議カードで展開中の起点ID
   pjOpenThread: null,      // プロジェクト画面で開いている話題スレッド起点ID
   pjDrafts: {},            // プロジェクト画面の入力下書き（再描画で消えないように保持）
+  sideQuery: '',           // 左ナビのスレッド検索語（event 403）
+  sideGroupOpen: new Map(), // 左ナビのグループ開閉（id -> true/false。未設定は既定値）
+  sideMore: new Set(),     // 左ナビで「さらに表示」したグループ
+  sideCurrent: {},         // 左ナビで最後に選んだスレッド（タブ -> キー）
 };
 
 /* ---------- ユーティリティ ---------- */
@@ -1092,7 +1096,7 @@ function renderChat() {
     if (waiting) badge.classList.add('is-waiting');
     btn.append(ic, subj, badge);
     btn.title = `${p.name} · ${subj.textContent}`;
-    btn.addEventListener('click', () => { state.chatSelected = t.key; renderChat(); });
+    btn.addEventListener('click', () => { state.chatSelected = t.key; renderChat(); renderSideNav(); });
     return btn;
   }));
   const box = $('#chat-messages');
@@ -1188,7 +1192,7 @@ function setupChat() {
     renderChat();
   });
   const newBtn = $('#chat-new');
-  if (newBtn) newBtn.addEventListener('click', () => { state.chatSelected = null; renderChat(); });
+  if (newBtn) newBtn.addEventListener('click', () => { state.chatSelected = null; renderChat(); renderSideNav(); });
 }
 
 /* ---------- 社内SNS集約表示 ----------
@@ -1423,6 +1427,7 @@ function lifecycleRow(ev) {
 function renderThreadCard(t, newKeys) {
   const card = document.createElement('li');
   card.className = 'thread-card';
+  card.dataset.thread = t.key; // 左ナビからの移動先（event 403）
   const st = threadStateLabel(t);
   card.dataset.state = st.cls;
 
@@ -1508,6 +1513,7 @@ function renderTimeline(newKeys = new Set()) {
   renderPending(newKeys);
   renderChat();
   renderProjects();
+  renderSideNav();
 }
 
 /* ---------- 判断待ち（社内SNSタブ上部・入力窓の下） ---------- */
@@ -1590,14 +1596,17 @@ function renderPending(newKeys = new Set()) {
     badge.hidden = pending.length === 0;
     badge.title = `判断待ち ${pending.length}件`;
   }
+  const railBadge = $('#rail-sns-badge');
+  if (railBadge) {
+    railBadge.textContent = String(pending.length);
+    railBadge.hidden = pending.length === 0;
+    railBadge.title = `判断待ち ${pending.length}件`;
+  }
 }
 
 /* アイコン・名前クリックでメンションを社長用入力窓（社内SNSタブ最上部）へ */
 function insertMention(name) {
-  if (state.currentTab !== 'sns') {
-    const tabBtn = document.querySelector('.tabs button[data-tab="sns"]');
-    if (tabBtn) tabBtn.click();
-  }
+  if (state.currentTab !== 'sns') switchTab('sns');
   const ta = $('#sns-input');
   if (!ta) return;
   const mention = `@${name}`;
@@ -1777,31 +1786,38 @@ function setupCompose() {
   setupComposer(COMPOSERS.sns);
 }
 
+/* タブ切替（下タブ＝スマホ、アイコンレール＝PC/ドロワー。どちらもここを通す。event 403） */
+const TAB_NAMES = ['office', 'projects', 'chat', 'sns', 'meetings'];
+function switchTab(name) {
+  if (name === 'room') name = 'sns'; // 旧・社長室タブを開いていた人は社内SNSへ
+  if (!TAB_NAMES.includes(name)) name = 'office';
+  // 各タブの表示領域は id="view-<タブ名>"
+  for (const n of TAB_NAMES) {
+    const v = $(`#view-${n}`);
+    if (v) v.hidden = n !== name;
+  }
+  const changed = state.currentTab !== name;
+  state.currentTab = name;
+  for (const b of document.querySelectorAll('.tabs button[data-tab]')) b.classList.toggle('active', b.dataset.tab === name);
+  try { localStorage.setItem('office-tab', name); } catch (e) { /* noop */ }
+  if (changed && state.sideQuery) {
+    state.sideQuery = '';
+    const q = $('#side-search');
+    if (q) q.value = '';
+  }
+  renderSideNav();
+}
 function setupTabs() {
-  const tabs = document.querySelector('.tabs');
-  if (!tabs) return;
   let current = 'office';
   try { current = localStorage.getItem('office-tab') || 'office'; } catch (e) { /* noop */ }
-  if (current === 'room') current = 'sns'; // 旧・社長室タブを開いていた人は社内SNSへ
-  const apply = () => {
-    const names = [...tabs.querySelectorAll('button[data-tab]')].map((b) => b.dataset.tab);
-    if (!names.includes(current)) current = 'office';
-    // 各タブの表示領域は id="view-<タブ名>"（office / sns / meetings）
-    for (const n of names) {
-      const v = $(`#view-${n}`);
-      if (v) v.hidden = n !== current;
-    }
-    state.currentTab = current;
-    for (const b of tabs.querySelectorAll('button')) b.classList.toggle('active', b.dataset.tab === current);
-    try { localStorage.setItem('office-tab', current); } catch (e) { /* noop */ }
-  };
-  tabs.addEventListener('click', (ev) => {
-    const btn = ev.target.closest('button[data-tab]');
-    if (!btn) return;
-    current = btn.dataset.tab;
-    apply();
-  });
-  apply();
+  for (const bar of document.querySelectorAll('.tabs, .side-rail')) {
+    bar.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-tab]');
+      if (!btn) return;
+      switchTab(btn.dataset.tab);
+    });
+  }
+  switchTab(current);
 }
 
 /* 会議タブ：会議ごとに1枚のカード（議事録＋発言をまとめて折りたたみ） */
@@ -1820,6 +1836,7 @@ function renderMeetings() {
     const expanded = state.expandedMeetings.has(key) || (idx === 0 && !state.meetingsTouched);
     const card = document.createElement('li');
     card.className = 'thread-card meeting-card';
+    card.dataset.meeting = key; // 左ナビからの移動先（event 403）
     const headBtn = document.createElement('button');
     headBtn.type = 'button';
     headBtn.className = 'meeting-head';
@@ -1938,6 +1955,7 @@ function handleEmployeeChange(payload) {
   state.employeeRows.set(id, { ...(state.employeeRows.get(id) || {}), ...row });
   const person = rosterForRow(row);
   renderEmployees(person ? person.slug : String(pick(row, EMPLOYEE_FIELDS.key) ?? id));
+  if (state.currentTab === 'office') renderSideNav();
 }
 
 function handleEventChange(payload) {
@@ -2016,6 +2034,7 @@ async function enterOffice(session) {
   $('#login-view').hidden = true;
   $('#office-view').hidden = false;
   $('#logout-btn').hidden = false;
+  showSideNav(true);
   renderEmployees(); // 名簿だけ先に表示
   renderTimeline();
   try {
@@ -2035,6 +2054,7 @@ function leaveOffice() {
   state.firstLoadDone = false;
   $('#office-view').hidden = true;
   $('#logout-btn').hidden = true;
+  showSideNav(false);
   $('#login-view').hidden = false;
 }
 
@@ -2257,6 +2277,7 @@ function renderProjects(opts = {}) {
   const cards = PROJECTS.map((proj) => {
     const card = document.createElement('article');
     card.className = 'project-card';
+    card.dataset.project = proj.slug; // 左ナビからの移動先（event 403）
 
     const head = document.createElement('div');
     head.className = 'project-head';
@@ -2321,6 +2342,7 @@ function renderProjects(opts = {}) {
     for (const t of threads) {
       const wrap = document.createElement('div');
       wrap.className = 'pj-thread';
+      wrap.dataset.thread = t.key;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'pj-thread-head';
@@ -2884,6 +2906,452 @@ function setupVoice() {
 }
 
 /* ---------- 起動 ---------- */
+/* ---------- 左ナビ：アイコンレール＋スレッド一覧（event 403） ----------
+ * PC（900px以上）：左端にタブのアイコンレール、その右にサイドバー（現在のタブ配下のスレッドを階層表示）。下タブは出さない。
+ *   サイドバーは開閉でき、状態は localStorage（office-nav-collapsed）に残す。
+ * スマホ：左上ボタンで左からドロワーを開く。上段にタブ、下に現在のタブ配下のスレッド。下タブは維持。
+ * スレッド一覧は既存の集約（buildSnsThreads / buildDecisionThreads / buildChatThreads / buildPjThreads / 会議の起点）
+ * と状態判定（threadStateLabel・awaitingReply）をそのまま使う。相談・DMは共有SNSのグループに出さない（表示分離を維持）。
+ * ここで例外が出ても画面全体を止めないよう、組み立ては try/catch で囲む。 */
+const TAB_LABELS = { office: 'オフィス', projects: 'プロジェクト', chat: 'メインチャット', sns: '社内SNS', meetings: '会議' };
+const NAV_DESKTOP_MQ = window.matchMedia ? window.matchMedia('(min-width: 900px)') : { matches: true, addEventListener() {} };
+const SIDE_GROUP_LIMIT = 15;
+function isDesktopNav() { return !!NAV_DESKTOP_MQ.matches; }
+function sideFirstLine(text, n = 60) {
+  return String(text || '').split('\n').map((l) => l.trim()).filter(Boolean)[0]?.slice(0, n) || '';
+}
+function sideActorName(ev) {
+  const p = findPerson(pick(ev, EVENT_FIELDS.actor));
+  return p ? p.name : displayName(pick(ev, EVENT_FIELDS.actor)) || '';
+}
+function sideThreadTitle(root) {
+  return sideFirstLine(parseEvent(root).body) || `（${kindLabel(norm(pick(root, EVENT_FIELDS.type)))}）`;
+}
+function prefersReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function navScrollTo(el) {
+  if (!el) return false;
+  el.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  el.classList.remove('nav-flash');
+  void el.offsetWidth; // アニメーションを毎回やり直す
+  el.classList.add('nav-flash');
+  setTimeout(() => el.classList.remove('nav-flash'), 1800);
+  return true;
+}
+function afterPaint(fn) { requestAnimationFrame(() => requestAnimationFrame(fn)); }
+function cssKey(k) { return window.CSS && CSS.escape ? CSS.escape(String(k)) : String(k).replace(/"/g, '\\"'); }
+
+/* --- 各スレッドへの移動（該当タブを開き、展開してスクロール） --- */
+function gotoSnsThread(key) {
+  state.sideCurrent.sns = key;
+  switchTab('sns');
+  const t = buildSnsThreads().find((x) => x.key === key);
+  // 絞り込み中で対象カードが隠れる場合は「全て」に戻す
+  if (state.timelineFilter !== 'all' && t && !t.members.some((e) => eventMatchesFilter(e))) {
+    state.timelineFilter = 'all';
+    for (const b of document.querySelectorAll('#tl-filters button[data-filter]')) b.classList.toggle('active', b.dataset.filter === 'all');
+  }
+  state.expandedThreads.add(key);
+  renderTimeline();
+  afterPaint(() => navScrollTo(document.querySelector(`#timeline > .thread-card[data-thread="${cssKey(key)}"]`)));
+}
+function gotoPending(key) {
+  state.sideCurrent.sns = `pending:${key}`;
+  switchTab('sns');
+  afterPaint(() => navScrollTo(document.querySelector(`#pending-list .tl-item[data-key="${cssKey(key)}"]`) || $('#pending-box')));
+}
+function gotoProject(slug, key) {
+  state.sideCurrent.projects = key || `pj:${slug}`;
+  switchTab('projects');
+  if (key) { state.pjOpenThread = key; renderProjects(); }
+  afterPaint(() => navScrollTo(
+    (key && document.querySelector(`#project-list .pj-thread[data-thread="${cssKey(key)}"]`))
+    || document.querySelector(`#project-list .project-card[data-project="${cssKey(slug)}"]`)));
+}
+function gotoChat(key, recipient) {
+  state.chatSelected = key || null;
+  if (!key && recipient) state.chatRecipient = recipient;
+  switchTab('chat');
+  renderChat();
+  renderSideNav();
+  afterPaint(() => {
+    if (!isDesktopNav()) navScrollTo($('#view-chat'));
+    if (!key) { const input = $('#chat-input'); if (input) input.focus({ preventScroll: true }); }
+  });
+}
+function gotoMeeting(key) {
+  state.sideCurrent.meetings = key;
+  switchTab('meetings');
+  state.meetingsTouched = true;
+  state.expandedMeetings.add(key);
+  renderMeetings();
+  afterPaint(() => navScrollTo(document.querySelector(`#meeting-list .meeting-card[data-meeting="${cssKey(key)}"]`)));
+}
+function gotoSection(tab, sel) {
+  state.sideCurrent[tab] = sel;
+  switchTab(tab);
+  afterPaint(() => { const el = $(sel); navScrollTo(el && (el.closest('.panel') || el)); });
+}
+
+/* --- タブごとのスレッド一覧（実データ） --- */
+function sideModelOffice() {
+  const order = { blocked: 0, waiting: 1, working: 2, idle: 3 };
+  const emps = buildEmployees().slice().sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.index - b.index);
+  const busy = emps.filter((e) => e.status !== 'idle').length;
+  return {
+    actions: [],
+    groups: [
+      { id: 'office-sections', title: '画面', items: [
+        { key: '#org-title', title: '組織図', sub: `社員${emps.length}名・稼働${busy}名`, onSelect: () => gotoSection('office', '#org-title') },
+        { key: '#credits-title', title: 'クレジット', sub: 'エンジン別の残量・コスト', onSelect: () => gotoSection('office', '#credits-title') },
+      ] },
+      { id: 'office-staff', title: '社員', items: emps.map((e) => ({
+        key: `emp:${e.slug}`, title: e.name,
+        sub: sideFirstLine(String(e.doing || '').trim(), 50) || e.role || '',
+        state: { label: STATUS_LABELS[e.status] || '待機', cls: e.status },
+        onSelect: () => { state.sideCurrent.office = `emp:${e.slug}`; switchTab('office'); openDetail(e.slug); },
+      })) },
+    ],
+  };
+}
+function sideModelProjects() {
+  const pj = buildPjThreads();
+  return {
+    actions: [],
+    groups: PROJECTS.map((proj) => {
+      const threads = pj.filter((t) => t.slug === proj.slug);
+      return {
+        id: `pj-${proj.slug}`, title: proj.name, icon: 'folder',
+        items: [{
+          overview: true, key: `pj:${proj.slug}`, title: '概要・目標と現在地',
+          sub: `話題スレッド${threads.length}件・${proj.asOf}時点`, search: `${proj.name} ${proj.owners}`,
+          state: { label: proj.status, cls: proj.status === '停滞中' ? 'blocked' : /待ち/.test(proj.status) ? 'waiting' : 'working' },
+          onSelect: () => gotoProject(proj.slug, null),
+        }, ...threads.map((t) => {
+          const waiting = awaitingReply(t.members);
+          return {
+            key: t.key, title: sideThreadTitle(t.root),
+            sub: `${sideActorName(t.root)}・${formatTime(t.lastAt)}・${t.members.length}件`,
+            state: waiting ? { label: '返信待ち', cls: 'waiting' } : threadStateLabel(t),
+            current: state.pjOpenThread === t.key,
+            onSelect: () => gotoProject(proj.slug, t.key),
+          };
+        })],
+      };
+    }),
+  };
+}
+function sideModelChat() {
+  const threads = buildChatThreads();
+  const item = (t) => {
+    const p = CHAT_PARTNERS[t.recipient] || CHAT_PARTNERS.yui;
+    const waiting = awaitingReply(t.members);
+    let st = waiting ? { label: '返信待ち', cls: 'waiting' } : threadStateLabel(t);
+    if (st.label === '進行中') st = { label: t.channel === 'dm' ? 'DM' : '相談中', cls: 'idle' };
+    return {
+      key: t.key, title: sideThreadTitle(t.root),
+      sub: `${p.name}・${formatTime(t.lastAt)}・${t.members.length}件`,
+      state: st, current: state.chatSelected === t.key,
+      onSelect: () => gotoChat(t.key),
+    };
+  };
+  const waiting = threads.filter((t) => awaitingReply(t.members));
+  const rest = threads.filter((t) => !awaitingReply(t.members));
+  return {
+    actions: [
+      { label: '結と案を相談（新規）', icon: 'add', onSelect: () => gotoChat(null, 'yui') },
+      { label: '匠にDM', icon: 'add', onSelect: () => gotoChat(null, 'takumi') },
+    ],
+    groups: [
+      { id: 'chat-pinned', title: '返信待ち', icon: 'push_pin', hideEmpty: true, items: waiting.map(item) },
+      { id: 'chat-consult', title: '案の相談（結）', items: rest.filter((t) => t.channel !== 'dm').map(item), emptyText: '相談はまだありません' },
+      { id: 'chat-dm', title: 'DM', items: rest.filter((t) => t.channel === 'dm').map(item), emptyText: 'DMはまだありません' },
+    ],
+  };
+}
+function sideModelSns() {
+  const pending = buildDecisionThreads().filter((t) => t.pending).sort((a, b) => b.pendingAt - a.pendingAt);
+  const groups = [{
+    id: 'sns-pending', title: '判断待ち', icon: 'push_pin', hideEmpty: true,
+    items: pending.map((t) => {
+      const k = eventKey(t.root);
+      return {
+        key: `pending:${k}`, title: sideThreadTitle(t.root),
+        sub: `${sideActorName(t.root)}・${formatTime(pick(t.root, EVENT_FIELDS.time))}・返信${t.replies.length}件`,
+        state: { label: '判断待ち', cls: 'waiting' },
+        onSelect: () => gotoPending(k),
+      };
+    }),
+  }];
+  const order = ['要確認', '判断待ち', '作業中', '進行中', '完了'];
+  const buckets = new Map(order.map((l) => [l, []]));
+  const pinnedKeys = new Set(pending.map((t) => eventKey(t.root)));
+  for (const t of buildSnsThreads()) {
+    const st = threadStateLabel(t);
+    // 判断待ち（ピン留め）に出したものは、状態別のグループに重ねて出さない
+    if (st.label === '判断待ち' && t.members.some((e) => pinnedKeys.has(eventKey(e)))) continue;
+    if (!buckets.has(st.label)) buckets.set(st.label, []);
+    const proj = t.project ? PROJECTS.find((x) => x.slug === t.project) : null;
+    buckets.get(st.label).push({
+      key: t.key, title: sideThreadTitle(t.root),
+      sub: `${proj ? `${proj.name}・` : ''}${sideActorName(t.root)}・${formatTime(t.lastAt)}・${t.members.length}件`,
+      search: proj ? proj.name : '',
+      state: st, onSelect: () => gotoSnsThread(t.key),
+    });
+  }
+  for (const [label, items] of buckets) {
+    groups.push({ id: `sns-${label}`, title: label, items, hideEmpty: true, collapsed: label === '完了' });
+  }
+  return {
+    actions: [{ label: '社長から投稿', icon: 'add', onSelect: () => {
+      switchTab('sns');
+      afterPaint(() => { navScrollTo($('#view-sns .boss-panel')); const ta = $('#sns-input'); if (ta) ta.focus({ preventScroll: true }); });
+    } }],
+    groups, empty: 'まだスレッドはありません',
+  };
+}
+function sideModelMeetings() {
+  const tops = state.events.filter((ev) => MEETING_TAGS.includes(eventTag(ev) || '') && !pick(ev, EVENT_FIELDS.parent));
+  const counts = new Map();
+  for (const r of state.events) {
+    const pid = pick(r, EVENT_FIELDS.parent);
+    if (pid !== undefined && pid !== null) counts.set(String(pid), (counts.get(String(pid)) || 0) + 1);
+  }
+  const byTag = new Map();
+  for (const ev of tops) {
+    const tag = eventTag(ev) || '会議';
+    if (!byTag.has(tag)) byTag.set(tag, []);
+    const k = eventKey(ev);
+    byTag.get(tag).push({
+      key: k, title: sideThreadTitle(ev),
+      sub: `${formatTime(pick(ev, EVENT_FIELDS.time))}・${sideActorName(ev)}`,
+      state: { label: `発言${(counts.get(k) || 0) + 1}`, cls: 'idle' },
+      onSelect: () => gotoMeeting(k),
+    });
+  }
+  return {
+    actions: [],
+    groups: MEETING_TAGS.filter((t) => byTag.has(t)).map((t) => ({ id: `mtg-${t}`, title: t, items: byTag.get(t) })),
+    empty: 'まだ議事録はありません',
+  };
+}
+const SIDE_MODELS = { office: sideModelOffice, projects: sideModelProjects, chat: sideModelChat, sns: sideModelSns, meetings: sideModelMeetings };
+
+/* --- 描画 --- */
+function sideSelect(fn) {
+  if (!isDesktopNav()) setNavOpen(false); // スマホはドロワーを閉じてから移動
+  try { fn(); } catch (e) { console.warn('[side-nav] select', e && e.message); }
+}
+function renderSideItem(it, tab) {
+  const li = document.createElement('li');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'side-item';
+  btn.dataset.key = it.key;
+  const cur = it.current !== undefined ? it.current : state.sideCurrent[tab] === it.key;
+  if (cur) btn.setAttribute('aria-current', 'true');
+  const dot = document.createElement('span');
+  dot.className = 'side-dot';
+  dot.dataset.status = it.state ? it.state.cls : 'idle';
+  const text = document.createElement('span');
+  text.className = 'side-item-text';
+  const title = document.createElement('span');
+  title.className = 'side-item-title';
+  title.textContent = it.title || '（本文なし）';
+  text.appendChild(title);
+  if (it.sub) {
+    const sub = document.createElement('span');
+    sub.className = 'side-item-sub';
+    sub.textContent = it.sub;
+    text.appendChild(sub);
+  }
+  btn.append(dot, text);
+  if (it.state) {
+    const st = document.createElement('span');
+    st.className = 'side-state';
+    st.dataset.status = it.state.cls;
+    st.textContent = it.state.label;
+    btn.appendChild(st);
+  }
+  btn.title = [it.title, it.sub, it.state && it.state.label].filter(Boolean).join('\n');
+  btn.addEventListener('click', () => sideSelect(it.onSelect));
+  li.appendChild(btn);
+  return li;
+}
+function renderSideGroup(g, items, searching, tab) {
+  const sec = document.createElement('section');
+  sec.className = 'side-group';
+  sec.dataset.group = g.id;
+  const open = searching ? true : (state.sideGroupOpen.has(g.id) ? state.sideGroupOpen.get(g.id) : !g.collapsed);
+  const head = document.createElement('div');
+  head.className = 'side-group-head';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'side-group-toggle';
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.appendChild(iconSvg('chevron_right', 'icon side-chev'));
+  if (g.icon) toggle.appendChild(iconSvg(g.icon, 'icon side-group-icon'));
+  const title = document.createElement('span');
+  title.className = 'side-group-title';
+  title.textContent = g.title;
+  toggle.appendChild(title);
+  if (g.badge) {
+    const b = document.createElement('span');
+    b.className = 'side-group-badge';
+    b.textContent = g.badge;
+    toggle.appendChild(b);
+  }
+  const count = document.createElement('span');
+  count.className = 'side-group-count';
+  count.textContent = String(items.filter((it) => !it.overview).length);
+  toggle.appendChild(count);
+  toggle.addEventListener('click', () => { state.sideGroupOpen.set(g.id, !open); renderSideNav(); });
+  head.appendChild(toggle);
+  sec.appendChild(head);
+  if (!open) return sec;
+  const ul = document.createElement('ul');
+  ul.className = 'side-items';
+  const showAll = searching || state.sideMore.has(g.id);
+  const shown = showAll ? items : items.slice(0, SIDE_GROUP_LIMIT);
+  for (const it of shown) ul.appendChild(renderSideItem(it, tab));
+  if (!items.length && g.emptyText) {
+    const li = document.createElement('li');
+    li.className = 'side-empty';
+    li.textContent = g.emptyText;
+    ul.appendChild(li);
+  }
+  if (shown.length < items.length) {
+    const li = document.createElement('li');
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'side-more';
+    more.textContent = `さらに${items.length - shown.length}件を表示`;
+    more.addEventListener('click', () => { state.sideMore.add(g.id); renderSideNav(); });
+    li.appendChild(more);
+    ul.appendChild(li);
+  }
+  sec.appendChild(ul);
+  return sec;
+}
+function renderSideNav() {
+  const tree = $('#side-tree');
+  if (!tree) return;
+  const tab = state.currentTab || 'office';
+  try {
+    const title = $('#side-title');
+    if (title) title.textContent = TAB_LABELS[tab] || 'スレッド';
+    for (const b of document.querySelectorAll('.side-rail button[data-tab]')) {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    }
+    const model = (SIDE_MODELS[tab] || sideModelOffice)();
+    const actions = $('#side-actions');
+    if (actions) actions.replaceChildren(...(model.actions || []).map((a) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'side-action';
+      btn.append(iconSvg(a.icon || 'add'), document.createTextNode(a.label));
+      btn.addEventListener('click', () => sideSelect(a.onSelect));
+      return btn;
+    }));
+    const q = (state.sideQuery || '').trim().toLowerCase();
+    const nodes = [];
+    for (const g of model.groups) {
+      const groupHit = !!q && g.title.toLowerCase().includes(q);
+      const items = q && !groupHit
+        ? g.items.filter((it) => `${it.title} ${it.sub || ''} ${it.search || ''} ${it.state ? it.state.label : ''}`.toLowerCase().includes(q))
+        : g.items;
+      if (q && !items.length && !groupHit) continue;
+      if (!items.length && g.hideEmpty) continue;
+      nodes.push(renderSideGroup(g, items, !!q, tab));
+    }
+    if (!nodes.length) {
+      const p = document.createElement('p');
+      p.className = 'side-empty';
+      p.textContent = q ? '一致するスレッドはありません' : (model.empty || 'スレッドはまだありません');
+      nodes.push(p);
+    }
+    tree.replaceChildren(...nodes);
+  } catch (e) {
+    console.warn('[side-nav] render', e && e.message);
+    const p = document.createElement('p');
+    p.className = 'side-empty';
+    p.textContent = 'スレッド一覧を表示できませんでした（画面の各タブはそのまま使えます）';
+    tree.replaceChildren(p);
+  }
+}
+
+/* --- 開閉（PC＝サイドバーの折りたたみ、スマホ＝ドロワー） --- */
+function isNavOpen() {
+  return isDesktopNav() ? !document.body.classList.contains('nav-collapsed') : document.body.classList.contains('nav-open');
+}
+function syncNavA11y() {
+  const open = isNavOpen();
+  const toggle = $('#nav-toggle');
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', open ? 'スレッド一覧を閉じる' : 'スレッド一覧を開く');
+  }
+  const aside = $('#side-nav');
+  const backdrop = $('#nav-backdrop');
+  const drawerClosed = !isDesktopNav() && !open;
+  if (aside) { if (drawerClosed) aside.setAttribute('inert', ''); else aside.removeAttribute('inert'); }
+  if (backdrop) backdrop.hidden = isDesktopNav() || !open;
+}
+function setNavOpen(open) {
+  if (isDesktopNav()) {
+    document.body.classList.toggle('nav-collapsed', !open);
+    try { localStorage.setItem('office-nav-collapsed', open ? '0' : '1'); } catch (e) { /* noop */ }
+  } else {
+    document.body.classList.toggle('nav-open', open);
+  }
+  syncNavA11y();
+  if (open && !isDesktopNav()) {
+    renderSideNav();
+    const close = $('#nav-close');
+    if (close) close.focus({ preventScroll: true });
+  }
+}
+function showSideNav(signedIn) {
+  const aside = $('#side-nav');
+  const toggle = $('#nav-toggle');
+  if (aside) aside.hidden = !signedIn;
+  if (toggle) toggle.hidden = !signedIn;
+  document.body.classList.toggle('has-sidenav', !!(signedIn && aside));
+  if (!signedIn) document.body.classList.remove('nav-open');
+  syncNavA11y();
+  if (signedIn) renderSideNav();
+}
+function setupSideNav() {
+  try {
+    if (localStorage.getItem('office-nav-collapsed') === '1') document.body.classList.add('nav-collapsed');
+  } catch (e) { /* noop */ }
+  const toggle = $('#nav-toggle');
+  if (toggle) toggle.addEventListener('click', () => setNavOpen(!isNavOpen()));
+  const close = $('#nav-close');
+  if (close) close.addEventListener('click', () => {
+    setNavOpen(false);
+    if (!isDesktopNav() && toggle) toggle.focus({ preventScroll: true });
+  });
+  const backdrop = $('#nav-backdrop');
+  if (backdrop) backdrop.addEventListener('click', () => setNavOpen(false));
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !isDesktopNav() && isNavOpen()) {
+      setNavOpen(false);
+      if (toggle) toggle.focus({ preventScroll: true });
+    }
+  });
+  const onMq = () => { document.body.classList.remove('nav-open'); syncNavA11y(); };
+  if (NAV_DESKTOP_MQ.addEventListener) NAV_DESKTOP_MQ.addEventListener('change', onMq);
+  else if (NAV_DESKTOP_MQ.addListener) NAV_DESKTOP_MQ.addListener(onMq);
+  const search = $('#side-search');
+  if (search) search.addEventListener('input', () => { state.sideQuery = search.value; renderSideNav(); });
+  // ドロワー内のタブは、押してもドロワーを開いたまま（そのタブのスレッドを選べるように）
+  syncNavA11y();
+}
+
 async function main() {
   setupTheme();
 
@@ -2901,6 +3369,7 @@ async function main() {
   setupLogin();
   setupDetail();
   setupTimelineFilter();
+  setupSideNav();
   setupTabs();
   setupCompose();
   setupMentions();
