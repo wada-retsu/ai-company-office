@@ -104,17 +104,14 @@ const state = {
   userId: null,
   firstLoadDone: false,
   timelineFilter: 'all',
-  currentTab: 'office',
-  chatSelected: null,      // メインチャットで選択中のスレッド起点ID
-  chatRecipient: 'yui',    // 新規スレッドの相手（yui=全体相談 / takumi=DM）
+  officePage: 'home',
+  officePanel: 'week',
+  project: 'ikimono',
+  threadDetail: null,
   expandedThreads: new Set(), // SNS集約カードで展開中のスレッド起点ID
   expandedMeetings: new Set(), // 会議カードで展開中の起点ID
   pjOpenThread: null,      // プロジェクト画面で開いている話題スレッド起点ID
   pjDrafts: {},            // プロジェクト画面の入力下書き（再描画で消えないように保持）
-  sideQuery: '',           // 左ナビのスレッド検索語（event 403）
-  sideGroupOpen: new Map(), // 左ナビのグループ開閉（id -> true/false。未設定は既定値）
-  sideMore: new Set(),     // 左ナビで「さらに表示」したグループ
-  sideCurrent: {},         // 左ナビで最後に選んだスレッド（タブ -> キー）
 };
 
 /* ---------- ユーティリティ ---------- */
@@ -385,14 +382,15 @@ function uraraProfile() {
 function renderMentionBar(members) {
   $('#sns-mentions').replaceChildren(...members.map((member) => {
     const name = member.name.split(/[（(]/, 1)[0].trim() || member.name;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.setAttribute('aria-label', '@' + name + ' を挿入');
-    const label = document.createElement('span');
-    label.textContent = name;
-    button.append(makeAvatar(member.avatar, name), label);
-    button.addEventListener('click', () => insertMention(name));
-    return button;
+    const item = document.createElement('div');
+    item.className = 'mention-member';
+    const portrait = officeButton('', () => openDetail(member.slug), 'mention-face');
+    portrait.setAttribute('aria-label', name + 'のプロフィールを開く');
+    portrait.append(makeAvatar(member.avatar || CHAT_PARTNERS[member.slug]?.avatar, name));
+    const mention = officeButton('@' + name, () => insertMention(name), 'mention-name');
+    mention.setAttribute('aria-label', '@' + name + ' を挿入');
+    item.append(portrait, mention);
+    return item;
   }));
 }
 
@@ -434,7 +432,12 @@ function renderEmployees(changedSlug) {
     textBox.append(nameRow, role);
     const mainRow = document.createElement('div');
     mainRow.className = 'org-member-main';
-    mainRow.append(av, textBox);
+    const profile = document.createElement('button');
+    profile.type = 'button';
+    profile.className = 'profile-trigger';
+    profile.setAttribute('aria-label', e.name + 'のプロフィールを開く');
+    profile.append(av);
+    mainRow.append(profile, textBox);
     node.append(mainRow);
     // 作業中の社員は「何をしているか」を短く表示（空なら要素自体を出さない）
     const doingText = e.status === 'working' ? String(e.doing || '').trim() : '';
@@ -683,12 +686,16 @@ function openDetail(slug) {
   const waitingText = displayName(String(e.waiting ?? '').trim());
   $('#detail-waiting').textContent = waitingText || '—';
   $('#detail-updated').textContent = e.updated ? `更新: ${formatTime(e.updated)}` : '';
+  state.profileTrigger = document.activeElement;
   overlay.hidden = false;
   modal.scrollTop = 0;
   $('#detail-close').focus();
 }
 function closeDetail() {
+  if ($('#detail-overlay').hidden) return;
   $('#detail-overlay').hidden = true;
+  state.profileTrigger?.focus({ preventScroll: true });
+  state.profileTrigger = null;
 }
 function setupDetail() {
   const staffGrid = $('#staff-grid');
@@ -724,7 +731,7 @@ function eventTime(ev) {
  * v3 で社長室タブは廃止し、社内SNSに一本化した。
  *   ROOM_MARKERS     … 旧・社長室の投稿に付いていたマーカー。既存投稿のために読み取りだけ残す
  *                      （表示時に取り除き、社内SNSのフィードに通常投稿として出す。新規投稿には付けない）
- *   DECISION_MARKERS … 判断が必要な報告。社内SNSタブ上部の「判断待ち」に固定され、れつが返信すると外れる
+ *   DECISION_MARKERS … 判断が必要な報告。ホームの「要確認」に固定され、れつが返信すると外れる
  * 表示時はマーカーを取り除く。マーカーを変える場合はここだけ直せばよい（配列に足せば旧表記も読める）。
  */
 const ROOM_MARKERS = ['【社長室】'];
@@ -1047,40 +1054,20 @@ function markedRootOf(ev, byKey) {
   return null;
 }
 function chatRootOf(ev, byKey) {
-  const root = markedRootOf(ev, byKey);
-  return root && parseEvent(root).channel !== 'pj' ? root : null;
-}
-function buildChatThreads() {
-  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
-  const threads = new Map();
-  for (const ev of state.events) {
-    const root = chatRootOf(ev, byKey);
-    if (!root) continue;
-    const rk = eventKey(root);
-    if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [] });
-    threads.get(rk).members.push(ev);
+  let cur = ev;
+  const seen = new Set();
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    const channel = parseEvent(cur).channel;
+    if (channel === 'consult' || channel === 'dm') return cur;
+    cur = byKey.get(String(pick(cur, EVENT_FIELDS.parent)));
   }
-  const list = [...threads.values()];
-  for (const t of list) {
-    t.members.sort((a, b) => eventTime(a) - eventTime(b) || Number(eventKey(a)) - Number(eventKey(b)));
-    t.lastAt = t.members.reduce((m, e) => Math.max(m, eventTime(e)), 0);
-    t.recipient = parseEvent(t.root).recipient || 'yui';
-    t.channel = parseEvent(t.root).channel;
-  }
-  list.sort((a, b) => b.lastAt - a.lastAt);
-  return list;
-}
-function isChatEvent(ev) {
-  // 相談・DMスレッドのイベント（共有SNSに出さない表示分離の対象）
-  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
-  return !!chatRootOf(ev, byKey);
+  return null;
 }
 function pjRootOf(ev, byKey) {
   const root = markedRootOf(ev, byKey);
   return root && parseEvent(root).channel === 'pj' ? root : null;
 }
-const CHAT_STATUS = { start: '割当', progress: '進捗', done: '成果', blocked: '要確認' };
-
 /* ---------- 既読・処理中の可視化 ----------
  * スレッドの最後の投稿が社長のもので、まだ返信が無い間だけ表示する。
  * 返信イベントが届けば再描画で自然に消える。 */
@@ -1117,155 +1104,6 @@ function updateWaitingIndicator(el) {
 setInterval(() => {
   document.querySelectorAll('.waiting-indicator').forEach(updateWaitingIndicator);
 }, 1000);
-function renderChat() {
-  const nav = $('#chat-threads');
-  if (!nav) return;
-  const threads = buildChatThreads();
-  const current = threads.find((t) => t.key === state.chatSelected) || null;
-  const recipient = current ? current.recipient : state.chatRecipient;
-  const partner = CHAT_PARTNERS[recipient] || CHAT_PARTNERS.yui;
-  const sel = $('#chat-recipient');
-  if (sel) sel.value = recipient;
-  const icon = $('#chat-partner-icon');
-  if (icon) {
-    icon.replaceChildren();
-    const img = document.createElement('img');
-    img.src = partner.avatar; img.alt = ''; img.width = 40; img.height = 40;
-    img.onerror = () => { icon.textContent = partner.name.slice(0, 1); };
-    icon.appendChild(img);
-  }
-  const title = $('#chat-title');
-  if (title) title.textContent = current
-    ? parseEvent(current.root).body.replace(/\s+/g, ' ').slice(0, 42)
-    : (recipient === 'yui' ? '案の相談' : '匠へのDM');
-  const input = $('#chat-input');
-  if (input) input.placeholder = recipient === 'yui'
-    ? '結と案を相談・整理する（進めたいときは「じゃあ進めて」）'
-    : '匠にメッセージを送る';
-  nav.replaceChildren(...threads.map((t) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'chat-thread-btn';
-    btn.setAttribute('aria-current', String(t.key === state.chatSelected));
-    const p = CHAT_PARTNERS[t.recipient] || CHAT_PARTNERS.yui;
-    const ic = document.createElement('span');
-    ic.className = 'chat-thread-icon';
-    const img = document.createElement('img');
-    img.src = p.avatar; img.alt = ''; img.width = 28; img.height = 28;
-    img.onerror = () => { ic.textContent = p.name.slice(0, 1); };
-    ic.appendChild(img);
-    const subj = document.createElement('span');
-    subj.className = 'chat-thread-subject';
-    subj.textContent = parseEvent(t.root).body.replace(/\s+/g, ' ');
-    const badge = document.createElement('span');
-    badge.className = 'chat-thread-badge';
-    const waiting = awaitingReply(t.members);
-    badge.textContent = waiting ? '返信待ち' : (t.channel === 'dm' ? 'DM' : '相談');
-    if (waiting) badge.classList.add('is-waiting');
-    btn.append(ic, subj, badge);
-    btn.title = `${p.name} · ${subj.textContent}`;
-    btn.addEventListener('click', () => { state.chatSelected = t.key; renderChat(); renderSideNav(); });
-    return btn;
-  }));
-  const box = $('#chat-messages');
-  if (!box) return;
-  if (!current) {
-    const empty = document.createElement('div');
-    empty.className = 'chat-empty';
-    const h = document.createElement('p');
-    h.className = 'chat-empty-title';
-    h.textContent = recipient === 'yui' ? '結と案を相談する' : '匠へのDM';
-    const hint = document.createElement('p');
-    hint.className = 'muted';
-    hint.textContent = recipient === 'yui'
-      ? '結（編集・統括）と案を一緒に整理できます。担当に頼みたいときは「じゃあ進めて」と送ってください。承認するまで担当は動きません。社長への報告・確認の窓口はうららです。'
-      : '相談や依頼を送ると、匠本人の返信がこのスレッドに戻ります。共有SNSには出ません。';
-    empty.append(h, hint);
-    box.replaceChildren(empty);
-    return;
-  }
-  box.replaceChildren(...current.members.map((ev) => {
-    const article = document.createElement('article');
-    article.className = 'chat-msg';
-    const actorRaw = pick(ev, EVENT_FIELDS.actor);
-    const person = findPerson(actorRaw);
-    article.dataset.author = person ? person.slug : String(actorRaw || '');
-    const head = document.createElement('div');
-    head.className = 'chat-msg-head';
-    const author = document.createElement('strong');
-    author.textContent = person ? person.name : String(actorRaw || 'システム');
-    head.appendChild(author);
-    const type = norm(pick(ev, EVENT_FIELDS.type));
-    if (CHAT_STATUS[type]) {
-      const b = document.createElement('span');
-      b.className = 'chat-status-badge';
-      b.textContent = CHAT_STATUS[type];
-      head.appendChild(b);
-    }
-    const time = document.createElement('time');
-    time.textContent = formatTime(pick(ev, EVENT_FIELDS.time));
-    head.appendChild(time);
-    const body = document.createElement('p');
-    body.className = 'chat-msg-body';
-    appendRichText(body, parseEvent(ev).body);
-    article.append(head, body);
-    const atts = parseEvent(ev).attachments;
-    if (atts.length) article.appendChild(renderAttachments(atts));
-    return article;
-  }));
-  const waitingEv = awaitingReply(current.members);
-  if (waitingEv) box.appendChild(waitingIndicator(waitingEv, partner.name));
-  box.scrollTop = box.scrollHeight;
-}
-async function submitChat() {
-  const input = $('#chat-input');
-  const btn = $('#chat-send');
-  const err = $('#chat-error');
-  if (!input || !btn || btn.disabled) return;
-  const text = input.value.trim();
-  if (!text) return;
-  btn.disabled = true;
-  if (err) err.hidden = true;
-  const mark = voiceSendMark(input); // 送信を押した時点までの音声認識結果は「送信済み」として扱う（event 395）
-  try {
-    let payload;
-    if (state.chatSelected) {
-      payload = { employee_id: 'retsu', kind: 'message', text, parent_id: Number(state.chatSelected) };
-    } else {
-      const marker = state.chatRecipient === 'yui' ? '【相談:yui】' : `【DM:${state.chatRecipient}】`;
-      payload = { employee_id: 'retsu', kind: 'message', text: `${marker}\n${text}` };
-    }
-    const { data, error } = await sb.from(EVENTS_TABLE).insert(payload).select('id').single();
-    if (error) throw error;
-    clearSentInput(input, text, mark);
-    if (!state.chatSelected && data && data.id) state.chatSelected = String(data.id);
-    await loadAll();
-  } catch (e) {
-    if (err) { err.textContent = '送信できませんでした。時間をおいてもう一度お試しください。'; err.hidden = false; }
-    console.warn('[chat]', e && e.message);
-  } finally {
-    btn.disabled = false;
-    input.focus();
-  }
-}
-function setupChat() {
-  const form = $('#chat-composer');
-  if (!form) return;
-  form.addEventListener('submit', (ev) => { ev.preventDefault(); submitChat(); });
-  enhanceComposerInput($('#chat-input'));
-  const sel = $('#chat-recipient');
-  if (sel) sel.addEventListener('change', () => {
-    state.chatRecipient = sel.value;
-    state.chatSelected = null;
-    renderChat();
-  });
-  const newBtn = $('#chat-new');
-  if (newBtn) newBtn.addEventListener('click', () => { state.chatSelected = null; renderChat(); renderSideNav(); });
-}
-
-/* ---------- 社内SNS集約表示 ----------
- * 同じ件（スレッド）の依頼・開始・作業中・完了・報告を1枚のカードにまとめる。
- * 開始/進捗などの機械イベントは状態の遷移として小さく表示し、時刻の羅列はしない。 */
 const LIFECYCLE_KINDS = ['start', 'progress', 'blocked', 'wait'];
 function threadRootIn(ev, byKey) {
   let cur = ev;
@@ -1280,11 +1118,16 @@ function threadRootIn(ev, byKey) {
   }
   return cur;
 }
+function isSharedEvent(ev, byKey) {
+  if (chatRootOf(ev, byKey)) return false;
+  const root = threadRootIn(ev, byKey);
+  return !!root && pick(root, EVENT_FIELDS.parent) == null;
+}
 function buildSnsThreads() {
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
   const threads = new Map();
   for (const ev of state.events) {
-    if (chatRootOf(ev, byKey)) continue; // 相談・DMは表示分離
+    if (!isSharedEvent(ev, byKey)) continue;
     const root = threadRootIn(ev, byKey);
     const rk = eventKey(root);
     if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [], sns: true });
@@ -1308,7 +1151,8 @@ function computeOpenTaskIds() {
   const cacheKey = state.events.length ? `${state.events.length}:${eventKey(state.events[0])}` : 'empty';
   if (openTaskCache && openTaskCacheKey === cacheKey) return openTaskCache;
   const byEmp = new Map();
-  const sorted = state.events.slice().sort((a, b) => Number(eventKey(a)) - Number(eventKey(b)));
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+  const sorted = state.events.filter((e) => isSharedEvent(e, byKey)).sort((a, b) => Number(eventKey(a)) - Number(eventKey(b)));
   for (const e of sorted) {
     const kind = norm(pick(e, EVENT_FIELDS.type));
     const emp = String(pick(e, EVENT_FIELDS.actor) || '');
@@ -1528,7 +1372,7 @@ function baseThreadStateLabel(t) {
 function lifecycleRow(ev) {
   const li = document.createElement('li');
   li.className = 'tl-lifecycle';
-  const kind = norm(pick(ev, EVENT_FIELDS.type));
+  const kind = lifeKind(ev);
   const person = findPerson(pick(ev, EVENT_FIELDS.actor));
   const name = person ? person.name : '';
   const body = parseEvent(ev).body.replace(/^【開始】/, '').replace(/^【待ち】/, '');
@@ -1541,7 +1385,7 @@ function lifecycleRow(ev) {
 function renderThreadCard(t, newKeys) {
   const card = document.createElement('li');
   card.className = 'thread-card';
-  card.dataset.thread = t.key; // 左ナビからの移動先（event 403）
+  card.dataset.thread = t.key;
   const st = threadStateLabel(t);
   card.dataset.state = st.cls;
 
@@ -1560,9 +1404,9 @@ function renderThreadCard(t, newKeys) {
     head.appendChild(chip);
   }
   const steps = [];
-  if (t.members.some((e) => norm(pick(e, EVENT_FIELDS.type)) === 'start')) steps.push('開始');
+  if (t.members.some((e) => lifeKind(e) === 'start')) steps.push('開始');
   if (st.label === '作業中') steps.push('作業中');
-  if (t.members.some((e) => norm(pick(e, EVENT_FIELDS.type)) === 'done')) steps.push('完了・報告');
+  if (t.members.some((e) => lifeKind(e) === 'done')) steps.push('完了・報告');
   if (steps.length) {
     const flow = document.createElement('span');
     flow.className = 'thread-flow muted small';
@@ -1587,7 +1431,7 @@ function renderThreadCard(t, newKeys) {
   }
   members.forEach((ev, i) => {
     const kind = norm(pick(ev, EVENT_FIELDS.type));
-    if (LIFECYCLE_KINDS.includes(kind) && ev !== t.root) {
+    if (LIFECYCLE_KINDS.includes(lifeKind(ev)) && ev !== t.root) {
       list.appendChild(lifecycleRow(ev));
     } else {
       const li = renderEventItem(ev, newKeys.has(eventKey(ev)));
@@ -1618,19 +1462,20 @@ function renderThreadCard(t, newKeys) {
 }
 function renderTimeline(newKeys = new Set()) {
   const ol = $('#timeline');
-  const threads = buildSnsThreads()
-    .filter((t) => state.timelineFilter === 'all' || t.members.some((e) => eventMatchesFilter(e)));
-  ol.replaceChildren(...threads.map((t) => renderThreadCard(t, newKeys)));
+  const shared = buildSnsThreads();
+  const threads = shared.filter((t) => state.timelineFilter === 'all' || t.members.some((e) => eventMatchesFilter(e)));
+  ol.replaceChildren(...threads.map(renderThreadSummary));
   $('#timeline-empty').hidden = threads.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
-  renderMeetings();
-  renderPending(newKeys);
-  renderChat();
+  renderMeetings(shared);
+  if (state.officePage === 'schedule') renderCalendar();
+  renderPending(shared);
+  if (state.threadDetail) renderOpenThread(shared, newKeys);
+  if ($('#search-dialog').open) renderOfficeSearch();
   renderProjects();
-  renderSideNav();
 }
 
-/* ---------- 判断待ち（社内SNSタブ上部・入力窓の下） ---------- */
+/* ---------- 判断待ち（ホームの要確認） ---------- */
 function isFromRetsu(ev) {
   const p = findPerson(pick(ev, EVENT_FIELDS.actor));
   return !!p && p.slug === 'retsu';
@@ -1651,7 +1496,7 @@ function buildDecisionThreads() {
   };
   const threads = new Map(); // rootKey -> { root, members[] }
   for (const ev of state.events) {
-    if (isChatEvent(ev)) continue;
+    if (!isSharedEvent(ev, byKey)) continue;
     let root = null;
     let cur = ev;
     const seen = new Set();
@@ -1681,62 +1526,53 @@ function buildDecisionThreads() {
   return list;
 }
 
-function renderPendingThread(t, newKeys) {
-  const items = [];
-  const rootLi = renderEventItem(t.root, newKeys.has(eventKey(t.root)), { decisionState: 'pending' });
-  rootLi.classList.add('thread-root');
-  items.push(rootLi);
-  for (const r of t.replies) {
-    const li = renderEventItem(r, newKeys.has(eventKey(r)));
-    li.classList.add('reply');
-    items.push(li);
-  }
-  return items;
-}
-
-function renderPending(newKeys = new Set()) {
-  const pending = buildDecisionThreads().filter((t) => t.pending).sort((a, b) => b.pendingAt - a.pendingAt);
-
+function renderPending(threads) {
+  const decisionKeys = new Set(buildDecisionThreads().filter((t) => t.pending).map((t) => eventKey(t.root)));
+  const pending = threads.flatMap((t) => {
+    if (t.members.some((ev) => decisionKeys.has(eventKey(ev)))) return [{ ...t, pendingLabel: '判断待ち' }];
+    return threadStateLabel(t).label === '要確認' ? [{ ...t, pendingLabel: '要確認' }] : [];
+  });
   const list = $('#pending-list');
-  if (list) list.replaceChildren(...pending.flatMap((t) => renderPendingThread(t, newKeys)));
-  const box = $('#pending-box');
-  if (box) box.hidden = pending.length === 0;
-  const pc = $('#pending-count');
-  if (pc) pc.textContent = `${pending.length}件`;
-
-  const badge = $('#sns-badge');
-  if (badge) {
-    badge.textContent = String(pending.length);
-    badge.hidden = pending.length === 0;
-    badge.title = `判断待ち ${pending.length}件`;
+  list.replaceChildren(...pending.map((t) => {
+    const li = document.createElement('li');
+    const title = t.pendingLabel + ' · ' + sideThreadTitle(t.root);
+    li.append(officeButton(title, () => gotoSnsThread(t.key)));
+    return li;
+  }));
+  if (!pending.length) {
+    const li = document.createElement('li');
+    li.className = 'muted small';
+    li.textContent = '確認が必要な案件はありません。';
+    list.append(li);
   }
-  const railBadge = $('#rail-sns-badge');
-  if (railBadge) {
-    railBadge.textContent = String(pending.length);
-    railBadge.hidden = pending.length === 0;
-    railBadge.title = `判断待ち ${pending.length}件`;
-  }
+  $('#pending-count').textContent = `${pending.length}件`;
+  const badge = $('#pending-badge');
+  badge.textContent = pending.length;
+  badge.hidden = pending.length === 0;
 }
 
 /* メンションバーから社長用入力窓へ */
 function insertMention(name) {
   const ta = $('#sns-input');
   if (!ta) return;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
   const mention = `@${name}`;
-  const trimmed = ta.value.replace(/\s+$/, '');
-  // 末尾に同じメンションが既にあれば二重に入れない
-  const already = trimmed === mention || trimmed.endsWith(` ${mention}`) || trimmed.endsWith(`\n${mention}`)
-    || trimmed.endsWith(`　${mention}`);
-  if (already) {
-    ta.value = `${trimmed} `;
-  } else {
-    ta.value = ta.value + (ta.value && !/\s$/.test(ta.value) ? ' ' : '') + `${mention} `;
-  }
+  const left = ta.value.slice(0, start);
+  const right = ta.value.slice(end);
   ta.focus();
-  ta.selectionStart = ta.selectionEnd = ta.value.length;
+  if (!right && left.trimEnd().split(/\s+/).at(-1) === mention) {
+    if (!/\s$/.test(ta.value)) ta.setRangeText(' ', end, end, 'end');
+    else ta.setSelectionRange(ta.value.length, ta.value.length);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    return;
+  }
+  const prefix = left && !/\s$/.test(left) ? ' ' : '';
+  ta.setRangeText(prefix + mention + ' ', start, end, 'end');
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/* ---------- 投稿フォーム（社長用入力窓：社内SNSタブ最上部） ---------- */
+/* ---------- 投稿フォーム（ホームの社長用入力窓） ---------- */
 /* 投稿は employee_id='retsu'、kind='message'、マーカーなし */
 const COMPOSERS = {
   sns: {
@@ -1755,6 +1591,8 @@ function setReplyTo(ev, actorName) {
     if (ctx) { ctx.hidden = true; ctx.textContent = ''; }
     return;
   }
+  $('#thread-dialog').close();
+  showOfficePage('home');
   c.replyTo = eventKey(ev);
   if (ctx) {
     const excerpt = parseEvent(ev).body.slice(0, 40);
@@ -1890,57 +1728,374 @@ function setupCompose() {
   setupComposer(COMPOSERS.sns);
 }
 
-/* タブ切替（下タブ＝スマホ、アイコンレール＝PC/ドロワー。どちらもここを通す。event 403） */
-const TAB_NAMES = ['office', 'projects', 'chat', 'sns', 'meetings'];
-function switchTab(name) {
-  if (name === 'room') name = 'sns'; // 旧・社長室タブを開いていた人は社内SNSへ
-  if (!TAB_NAMES.includes(name)) name = 'office';
-  // 各タブの表示領域は id="view-<タブ名>"
-  for (const n of TAB_NAMES) {
-    const v = $(`#view-${n}`);
-    if (v) v.hidden = n !== name;
-  }
-  const changed = state.currentTab !== name;
-  state.currentTab = name;
-  for (const b of document.querySelectorAll('.tabs button[data-tab]')) b.classList.toggle('active', b.dataset.tab === name);
-  try { localStorage.setItem('office-tab', name); } catch (e) { /* noop */ }
-  if (changed && state.sideQuery) {
-    state.sideQuery = '';
-    const q = $('#side-search');
-    if (q) q.value = '';
-  }
-  renderSideNav();
+/* ---------- 予定（月／週カレンダー。task 371） ----------
+ * 日付はすべて Asia/Tokyo（JST）の「YYYY-MM-DD」キーで扱い、ブラウザのタイムゾーンに依存しない。
+ * キー同士の計算は UTC の Date（Date.UTC）上で行う（夏時間・端末TZの影響を受けない）。
+ * 予定の種類: meeting=会議（定例）／publish=投稿・公開（確認済みの個別予約）／slot=定例投稿枠（確定予約ではない）。
+ * 実績（会議記録・タスク開始/完了）は取得済みの company_events から選択日の詳細にだけ出す（セルは予定中心）。
+ */
+const CAL_TZ = 'Asia/Tokyo';
+const CAL_WD = ['日', '月', '火', '水', '木', '金', '土'];
+const CAL_KINDS = {
+  meeting: { label: '会議' },
+  publish: { label: '投稿・公開' },
+  slot:    { label: '枠' },
+};
+/* A. 定例会議。出所: meeting-format.md（2026-12-11 社長決定。初回フル 2026-12-14・初回軽量 2026-12-15）。
+ *    from より前の日付には生成しない（遡って開催したことにしない）。月曜の朝会は週次会議に統合のため無し。
+ *    祝日の扱いは正本に記載が無いため、祝日も平日と同じく表示する（実施有無は会議記録で確認）。 */
+const CAL_MEETINGS = [
+  { from: '2026-12-14', weekdays: [1], time: '09:12', title: '週次会議（フル自律議論）', approx: true },
+  { from: '2026-12-15', weekdays: [2, 3, 4, 5], time: '08:34', title: '朝会（軽量版）', approx: true },
+];
+/* B. 確認済みの個別公開・投稿予定（静的データ）。asOf 2026-12-11。
+ *    出所: 社長からの task 371 指示に記載の公開予約一覧（いきもの雑学＝YouTube Studio の予約、切り抜き＝ep02 の予約）。
+ *    追加・変更はこの配列を書き換える（date は JST、time は HH:MM）。 */
+const CAL_PUBLISH_AS_OF = '2026-12-11';
+const CAL_PUBLISH = [
+  { date: '2026-12-11', time: '18:00', title: 'いきもの雑学 第8話ホッキョクグマ 公開予約' },
+  { date: '2026-12-11', time: '19:00', title: 'いきもの雑学 第6話ハチドリ 公開予約' },
+  { date: '2026-12-12', time: '19:00', title: 'いきもの雑学 第7話カエル 公開予約' },
+  { date: '2026-12-12', time: '19:00', title: '切り抜き「ちょきちょきザウルス」ep02 横動画 公開予約', slotId: 'clip-long' },
+];
+/* C. 定例投稿枠（確定した個別予約ではない。ストック・承認状況で変わり得る）。出所: プロジェクト記録 asOf 2026-12-11。
+ *    asOf より前には生成しない。個別予約（B）で同じ枠（slotId）が埋まっている日は枠を出さない。
+ *    いきもの雑学は固定時刻が確認できないため枠を生成しない。 */
+const CAL_SLOTS_AS_OF = '2026-12-11';
+const CAL_SLOTS = [
+  { id: 'mbti', weekdays: [0, 1, 2, 3, 4, 5, 6], time: '19:00', title: 'MBTI「ふわっと16タイプ生活」投稿枠' },
+  { id: 'clip-shorts', weekdays: [1, 3, 5], time: '19:00', title: '切り抜き Shorts 投稿枠' },
+  { id: 'clip-long', weekdays: [6], time: '19:00', title: '切り抜き 横動画 投稿枠' },
+];
+
+const calFmt = new Intl.DateTimeFormat('en-CA', { timeZone: CAL_TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/* 時刻（Date/ISO文字列/ms）→ JST の { key:'YYYY-MM-DD', hm:'HH:MM' } */
+function calJst(v) {
+  const d = v instanceof Date ? v : new Date(v);
+  if (Number.isNaN(d.getTime())) return null;
+  const p = {};
+  for (const x of calFmt.formatToParts(d)) p[x.type] = x.value;
+  return { key: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}` };
 }
-function setupTabs() {
-  let current = 'office';
-  try { current = localStorage.getItem('office-tab') || 'office'; } catch (e) { /* noop */ }
-  for (const bar of document.querySelectorAll('.tabs, .side-rail')) {
-    bar.addEventListener('click', (ev) => {
-      const btn = ev.target.closest('button[data-tab]');
-      if (!btn) return;
-      switchTab(btn.dataset.tab);
-    });
-  }
-  switchTab(current);
+function calTodayKey() { return calJst(new Date()).key; }
+function calParse(key) { const [y, m, d] = key.split('-').map(Number); return { y, m, d }; }
+function calKeyOf(y, m, d) { // m は 1始まり。範囲外は Date.UTC で正規化（月跨ぎ・年跨ぎ）
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+}
+function calAddDays(key, n) { const { y, m, d } = calParse(key); return calKeyOf(y, m, d + n); }
+function calWeekday(key) { const { y, m, d } = calParse(key); return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); }
+function calWeekStart(key) { return calAddDays(key, -((calWeekday(key) + 6) % 7)); } // 月曜始まり
+function calDaysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+function calAddMonths(key, n) { // 月末は丸める（1/31 → 2/28）
+  const { y, m, d } = calParse(key);
+  const first = calParse(calKeyOf(y, m + n, 1));
+  return calKeyOf(first.y, first.m, Math.min(d, calDaysInMonth(first.y, first.m)));
+}
+/* 月表示のグリッド（月曜始まり。前後月の日付も含めて週単位） */
+function calMonthGrid(key) {
+  const { y, m } = calParse(key);
+  const first = calKeyOf(y, m, 1);
+  const last = calKeyOf(y, m, calDaysInMonth(y, m));
+  const start = calWeekStart(first);
+  const end = calAddDays(calWeekStart(last), 6);
+  const days = [];
+  for (let k = start; k <= end; k = calAddDays(k, 1)) days.push(k);
+  return days;
+}
+function calLabel(key, withWd = true) {
+  const { m, d } = calParse(key);
+  return `${m}月${d}日${withWd ? `(${CAL_WD[calWeekday(key)]})` : ''}`;
 }
 
-/* 会議タブ：会議ごとに1枚のカード（議事録＋発言をまとめて折りたたみ） */
+/* その日の予定（A〜C）。時刻順 */
+function calPlannedFor(key) {
+  const wd = calWeekday(key);
+  const out = [];
+  for (const mt of CAL_MEETINGS) {
+    if (key >= mt.from && mt.weekdays.includes(wd)) out.push({ kind: 'meeting', time: mt.time, title: mt.title, approx: mt.approx, note: '定例（時刻は目安）。出所: meeting-format.md（2026-12-11 社長決定）' });
+  }
+  const taken = new Set();
+  for (const p of CAL_PUBLISH) {
+    if (p.date !== key) continue;
+    if (p.slotId) taken.add(p.slotId);
+    out.push({ kind: 'publish', time: p.time, title: p.title, note: `確認済みの予約（asOf ${CAL_PUBLISH_AS_OF}）` });
+  }
+  if (key >= CAL_SLOTS_AS_OF) {
+    for (const s of CAL_SLOTS) {
+      if (s.weekdays.includes(wd) && !taken.has(s.id)) out.push({ kind: 'slot', time: s.time, title: s.title, note: '定例の枠（確定予約ではありません。ストック・承認状況で変わり得ます）' });
+    }
+  }
+  const rank = { meeting: 0, publish: 1, slot: 2 };
+  return out.sort((a, b) => a.time.localeCompare(b.time) || rank[a.kind] - rank[b.kind]);
+}
+function calVisiblePlanned(key) {
+  const off = state.cal.hidden;
+  return calPlannedFor(key).filter((it) => !off.has(it.kind));
+}
+/* その日の実績（取得済み company_events から。会議記録の親投稿・タスク開始/完了） */
+function calRecordsFor(key) {
+  const out = [];
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+  for (const ev of state.events) {
+    if (!isSharedEvent(ev, byKey)) continue;
+    const j = calJst(pick(ev, EVENT_FIELDS.time));
+    if (!j || j.key !== key) continue;
+    const tag = eventTag(ev) || '';
+    const isMeeting = MEETING_TAGS.includes(tag) && !pick(ev, EVENT_FIELDS.parent);
+    const life = lifeKind(ev);
+    if (!isMeeting && life !== 'start' && life !== 'done') continue;
+    const body = (parseEvent(ev).body || '').split('\n').map((s) => s.trim()).find(Boolean) || '';
+    out.push({
+      hm: j.hm, at: eventTime(ev), key: eventKey(ev),
+      kind: isMeeting ? 'meeting' : life,
+      label: isMeeting ? (tag || '会議') : (life === 'start' ? 'タスク開始' : 'タスク完了'),
+      who: sideActorName(ev),
+      text: body.length > 80 ? `${body.slice(0, 80)}…` : body,
+    });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+function calItemEl(it, compact) {
+  const el = document.createElement(compact ? 'span' : 'li');
+  el.className = `cal-item cal-k-${it.kind}`;
+  el.title = `${it.time}${it.approx ? '頃' : ''} ${it.title}`;
+  const t = document.createElement('span');
+  t.className = 'cal-item-time';
+  t.textContent = it.time;
+  const n = document.createElement('span');
+  n.className = 'cal-item-title';
+  n.textContent = it.title;
+  el.append(t, n);
+  return el;
+}
+function calSelect(key) {
+  state.cal.selected = key;
+  renderCalendar();
+}
+function calDayCell(key, opts) {
+  const { today, monthOf, maxItems } = opts;
+  const items = calVisiblePlanned(key);
+  const cell = document.createElement('button');
+  cell.type = 'button';
+  cell.className = 'cal-cell';
+  cell.dataset.date = key;
+  if (key === today) cell.classList.add('is-today');
+  if (key === state.cal.selected) { cell.classList.add('is-selected'); cell.setAttribute('aria-pressed', 'true'); } else cell.setAttribute('aria-pressed', 'false');
+  if (monthOf && calParse(key).m !== monthOf) cell.classList.add('is-other');
+  const wd = calWeekday(key);
+  if (wd === 0) cell.classList.add('is-sun');
+  if (wd === 6) cell.classList.add('is-sat');
+  cell.dataset.date = key;
+  cell.setAttribute('aria-label', `${calLabel(key)}${key === today ? '（今日）' : ''} 予定${items.length}件`);
+  const head = document.createElement('span');
+  head.className = 'cal-date';
+  const num = document.createElement('span');
+  num.className = 'cal-num';
+  num.textContent = String(calParse(key).d);
+  head.appendChild(num);
+  if (opts.showWd) {
+    const w = document.createElement('span');
+    w.className = 'cal-wd';
+    w.textContent = CAL_WD[wd];
+    head.prepend(w);
+  }
+  cell.appendChild(head);
+  const box = document.createElement('span');
+  box.className = 'cal-items';
+  const shown = maxItems ? items.slice(0, maxItems) : items;
+  for (const it of shown) box.appendChild(calItemEl(it, true));
+  if (items.length > shown.length) {
+    const more = document.createElement('span');
+    more.className = 'cal-more';
+    more.textContent = `ほか${items.length - shown.length}件`;
+    box.appendChild(more);
+  }
+  if (!items.length && opts.emptyText) {
+    const e = document.createElement('span');
+    e.className = 'cal-none muted';
+    e.textContent = opts.emptyText;
+    box.appendChild(e);
+  }
+  cell.appendChild(box);
+  cell.addEventListener('click', () => calSelect(key));
+  return cell;
+}
+function renderCalendar() {
+  const root = $('#cal-grid-wrap');
+  if (!root || !state.cal) return;
+  try {
+    const today = calTodayKey();
+    if (!state.cal.selected) state.cal.selected = today;
+    const sel = state.cal.selected;
+    const view = state.cal.view;
+    // 見出し・切替ボタン
+    const title = $('#cal-title');
+    if (title) {
+      if (view === 'month') { const { y, m } = calParse(sel); title.textContent = `${y}年${m}月`; }
+      else {
+        const s = calWeekStart(sel); const e = calAddDays(s, 6);
+        const ps = calParse(s); const pe = calParse(e);
+        title.textContent = `${ps.y}年${ps.m}月${ps.d}日〜${pe.y !== ps.y ? `${pe.y}年` : ''}${pe.m !== ps.m ? `${pe.m}月` : ''}${pe.d}日`;
+      }
+    }
+    for (const b of document.querySelectorAll('#cal-view-switch button[data-view]')) {
+      const on = b.dataset.view === view;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    for (const b of document.querySelectorAll('#cal-legend button[data-kind]')) {
+      const on = !state.cal.hidden.has(b.dataset.kind);
+      b.setAttribute('aria-pressed', String(on));
+      b.classList.toggle('is-off', !on);
+    }
+    // グリッド
+    const grid = document.createElement('div');
+    grid.className = `cal-grid cal-${view}`;
+    const head = document.createElement('div');
+    head.className = 'cal-weekhead';
+    head.setAttribute('aria-hidden', 'true');
+    for (const w of [1, 2, 3, 4, 5, 6, 0]) {
+      const s = document.createElement('span');
+      s.textContent = CAL_WD[w];
+      if (w === 0) s.className = 'is-sun';
+      if (w === 6) s.className = 'is-sat';
+      head.appendChild(s);
+    }
+    if (view === 'month') {
+      grid.appendChild(head);
+      const body = document.createElement('div');
+      body.className = 'cal-body';
+      const monthOf = calParse(sel).m;
+      for (const k of calMonthGrid(sel)) body.appendChild(calDayCell(k, { today, monthOf, maxItems: 3 }));
+      grid.appendChild(body);
+    } else {
+      const body = document.createElement('div');
+      body.className = 'cal-body';
+      const s = calWeekStart(sel);
+      for (let i = 0; i < 7; i++) body.appendChild(calDayCell(calAddDays(s, i), { today, showWd: true, emptyText: '予定なし' }));
+      grid.appendChild(body);
+    }
+    $('#cal-grid-wrap').replaceChildren(grid);
+    renderCalendarDay(sel, today);
+  } catch (e) {
+    console.warn('[calendar] render', e && e.message);
+    const wrap = $('#cal-grid-wrap');
+    if (wrap) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'カレンダーを表示できませんでした（ほかのタブはそのまま使えます）'; wrap.replaceChildren(p); }
+  }
+}
+function renderCalendarDay(key, today) {
+  const h = $('#cal-day-title');
+  if (h) h.textContent = `${calLabel(key)}${key === today ? '（今日）' : ''}の予定`;
+  const list = $('#cal-day-list');
+  const planned = calVisiblePlanned(key);
+  list.replaceChildren(...planned.map((it) => {
+    const li = document.createElement('li');
+    li.className = `cal-detail cal-k-${it.kind}`;
+    const t = document.createElement('span');
+    t.className = 'cal-detail-time';
+    t.textContent = `${it.time}${it.approx ? '頃' : ''}`;
+    const chip = document.createElement('span');
+    chip.className = 'cal-chip';
+    chip.textContent = CAL_KINDS[it.kind].label;
+    const main = document.createElement('span');
+    main.className = 'cal-detail-main';
+    const ttl = document.createElement('span');
+    ttl.className = 'cal-detail-title';
+    ttl.textContent = it.title;
+    const note = document.createElement('span');
+    note.className = 'cal-detail-note muted small';
+    note.textContent = it.note;
+    main.append(ttl, note);
+    li.append(t, chip, main);
+    return li;
+  }));
+  const empty = $('#cal-day-empty');
+  if (empty) empty.hidden = planned.length > 0;
+  // 実績（記録）
+  const recs = calRecordsFor(key);
+  const rl = $('#cal-rec-list');
+  rl.replaceChildren(...recs.map((r) => {
+    const li = document.createElement('li');
+    li.className = `cal-detail cal-rec cal-r-${r.kind}`;
+    const t = document.createElement('span');
+    t.className = 'cal-detail-time';
+    t.textContent = r.hm;
+    const chip = document.createElement('span');
+    chip.className = 'cal-chip';
+    chip.textContent = r.label;
+    const main = document.createElement('span');
+    main.className = 'cal-detail-main';
+    const ttl = document.createElement('span');
+    ttl.className = 'cal-detail-title';
+    ttl.textContent = r.text || '（本文なし）';
+    const who = document.createElement('span');
+    who.className = 'cal-detail-note muted small';
+    who.textContent = `担当: ${r.who || '不明'}`;
+    main.append(ttl, who);
+    li.append(t, chip, main);
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'btn btn-ghost cal-go';
+    go.textContent = r.kind === 'meeting' ? '議事録' : '案件詳細';
+    go.addEventListener('click', () => {
+      if (r.kind === 'meeting') gotoMeeting(r.key);
+      else gotoSnsThread(r.key);
+    });
+    li.appendChild(go);
+    return li;
+  }));
+  const re = $('#cal-rec-empty');
+  re.hidden = recs.length > 0;
+  const oldest = state.events.at(-1);
+  const firstDay = oldest && calJst(pick(oldest, EVENT_FIELDS.time))?.key;
+  re.textContent = state.events.length >= EVENTS_LIMIT && firstDay && key < firstDay
+    ? '記録の取得範囲外です。' : 'この日の記録はありません。';
+}
+function calMove(dir) {
+  const sel = state.cal.selected || calTodayKey();
+  state.cal.selected = state.cal.view === 'month' ? calAddMonths(sel, dir) : calAddDays(sel, dir * 7);
+  renderCalendar();
+}
+function setupCalendar() {
+  state.cal = { view: 'month', selected: null, hidden: new Set() };
+  try { const v = localStorage.getItem('office-cal-view'); if (v === 'week' || v === 'month') state.cal.view = v; } catch (e) { /* noop */ }
+  const on = (sel, fn) => { const el = $(sel); if (el) el.addEventListener('click', fn); };
+  on('#cal-prev', () => calMove(-1));
+  on('#cal-next', () => calMove(1));
+  on('#cal-today', () => { state.cal.selected = calTodayKey(); renderCalendar(); });
+  on('#cal-view-switch', (ev) => {
+    const b = ev.target.closest('button[data-view]');
+    if (!b) return;
+    state.cal.view = b.dataset.view;
+    try { localStorage.setItem('office-cal-view', state.cal.view); } catch (e) { /* noop */ }
+    renderCalendar();
+  });
+  on('#cal-legend', (ev) => {
+    const b = ev.target.closest('button[data-kind]');
+    if (!b) return;
+    const k = b.dataset.kind;
+    if (state.cal.hidden.has(k)) state.cal.hidden.delete(k); else state.cal.hidden.add(k);
+    renderCalendar();
+  });
+}
+function gotoCalendarDate(key) {
+  state.cal.selected = key;
+  showOfficePage('schedule');
+  afterPaint(() => navScrollTo($('#cal-day')));
+}
+/* 議事録：会議ごとに1枚のカード（議事録＋発言をまとめて折りたたみ） */
 const MEETING_TAGS = ['朝会', '週次会議', '臨時会議', '会議'];
-function renderMeetings() {
+function renderMeetings(threads) {
   const list = $('#meeting-list');
   if (!list) return;
-  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
-  const tops = state.events.filter((ev) => MEETING_TAGS.includes(eventTag(ev) || '')
-    && !pick(ev, EVENT_FIELDS.parent));
-  const cards = tops.map((ev, idx) => {
-    const members = state.events
-      .filter((r) => r === ev || String(pick(r, EVENT_FIELDS.parent)) === eventKey(ev))
-      .sort((a, b) => eventTime(a) - eventTime(b) || Number(eventKey(a)) - Number(eventKey(b)));
+  const cards = listedMeetings(threads).map(({ root: ev, members }, idx) => {
     const key = eventKey(ev);
     const expanded = state.expandedMeetings.has(key) || (idx === 0 && !state.meetingsTouched);
     const card = document.createElement('li');
     card.className = 'thread-card meeting-card';
-    card.dataset.meeting = key; // 左ナビからの移動先（event 403）
+    card.dataset.meeting = key;
     const headBtn = document.createElement('button');
     headBtn.type = 'button';
     headBtn.className = 'meeting-head';
@@ -1957,7 +2112,7 @@ function renderMeetings() {
     headBtn.append(tag, title, meta);
     headBtn.addEventListener('click', () => {
       state.meetingsTouched = true;
-      if (state.expandedMeetings.has(key)) state.expandedMeetings.delete(key);
+      if (expanded) state.expandedMeetings.delete(key);
       else state.expandedMeetings.add(key);
       renderMeetings();
     });
@@ -1976,7 +2131,7 @@ function renderMeetings() {
   });
   list.replaceChildren(...cards);
   const empty = $('#meetings-empty');
-  if (empty) empty.hidden = tops.length > 0;
+  if (empty) empty.hidden = cards.length > 0;
 }
 
 function setupTimelineFilter() {
@@ -2028,6 +2183,7 @@ async function loadAll() {
   }
   if (events) {
     successorCache = null;
+    openTaskCache = null;
     state.events = [...events].sort((a, b) => eventTime(b) - eventTime(a)).slice(0, EVENTS_LIMIT);
     state.eventIds = new Set(state.events.map(eventKey));
   }
@@ -2060,11 +2216,11 @@ function handleEmployeeChange(payload) {
   state.employeeRows.set(id, { ...(state.employeeRows.get(id) || {}), ...row });
   const person = rosterForRow(row);
   renderEmployees(person ? person.slug : String(pick(row, EMPLOYEE_FIELDS.key) ?? id));
-  if (state.currentTab === 'office') renderSideNav();
 }
 
 function handleEventChange(payload) {
   successorCache = null;
+  openTaskCache = null;
   if (payload.eventType === 'DELETE') {
     const key = payload.old && payload.old.id !== undefined ? String(payload.old.id) : null;
     if (!key) return;
@@ -2141,6 +2297,7 @@ async function enterOffice(session) {
   $('#office-view').hidden = false;
   $('#logout-btn').hidden = false;
   showSideNav(true);
+  showOfficePage('home');
   renderEmployees(); // 名簿だけ先に表示
   renderTimeline();
   try {
@@ -2161,6 +2318,9 @@ function leaveOffice() {
   $('#office-view').hidden = true;
   $('#logout-btn').hidden = true;
   showSideNav(false);
+  $('#thread-dialog').close();
+  $('#search-dialog').close();
+  closeDetail();
   $('#login-view').hidden = false;
 }
 
@@ -2284,6 +2444,7 @@ function buildPjThreads() {
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
   const threads = new Map();
   for (const ev of state.events) {
+    if (!isSharedEvent(ev, byKey)) continue;
     const root = pjRootOf(ev, byKey);
     if (!root) continue;
     const rk = eventKey(root);
@@ -2380,10 +2541,10 @@ function renderProjects(opts = {}) {
   const pjThreads = buildPjThreads();
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
 
-  const cards = PROJECTS.map((proj) => {
+  const cards = PROJECTS.filter((proj) => proj.slug === state.project).map((proj) => {
     const card = document.createElement('article');
     card.className = 'project-card';
-    card.dataset.project = proj.slug; // 左ナビからの移動先（event 403）
+    card.dataset.project = proj.slug;
 
     const head = document.createElement('div');
     head.className = 'project-head';
@@ -2426,7 +2587,7 @@ function renderProjects(opts = {}) {
 
     // 直近の動き（キーワード一致の最新3件、相談・DMは除く）
     const recent = state.events
-      .filter((e) => !chatRootOf(e, byKey) && projectOfText(pick(e, EVENT_FIELDS.message))?.slug === proj.slug)
+      .filter((e) => isSharedEvent(e, byKey) && projectOfText(pick(e, EVENT_FIELDS.message))?.slug === proj.slug)
       .slice(0, 3);
     addRow('直近の動き', recent.length
       ? recent.map((e) => `${formatTime(pick(e, EVENT_FIELDS.time))} ${displayName(pick(e, EVENT_FIELDS.actor))}：${parseEvent(e).body.replace(/\s+/g, ' ').slice(0, 50)}`).join('\n')
@@ -2561,7 +2722,7 @@ function composerMaxHeight() {
   return Math.min(Math.round(vh * 0.4), 260);
 }
 function fitComposerHeight(ta) {
-  if (!ta || !ta.isConnected) return;
+  if (!ta || !ta.isConnected || !ta.getClientRects().length) return;
   const prevTop = ta.scrollTop;
   if (!ta.value) { ta.style.height = ''; return; }
   ta.style.height = '';
@@ -2667,9 +2828,7 @@ function createVoiceWave(ta) {
   canvas.className = 'voice-wave';
   canvas.setAttribute('aria-hidden', 'true');
   canvas.dataset.mode = 'pseudo';
-  // チャット欄は入力欄・ボタンが横並びなので、その行の上に出す。それ以外は入力欄の直下
-  const row = ta.closest('.chat-input-row');
-  if (row) row.before(canvas); else ta.after(canvas);
+  ta.after(canvas);
   const w = {
     canvas, mode: 'pseudo', levels: [], raf: 0, lastPush: 0,
     target: 0, speaking: false, sound: false, stopped: false,
@@ -2902,8 +3061,8 @@ function setupVoiceButton(btn) {
     clearTimeout(s.restartTimer);
     if (!s.rec) { finish(); return; }
     show('stopping');
-    try { s.rec.stop(); } catch (e) { finish(); return; } // stop() は最後の確定結果を返してから onend になる
     s.stopGuard = setTimeout(() => { commitSession(); finish(); }, 2000); // onend が来ないブラウザ向けの保険
+    try { s.rec.stop(); } catch (e) { finish(); return; } // stop() は最後の確定結果を返してから onend になる
   };
 
   const startSession = () => {
@@ -3012,17 +3171,6 @@ function setupVoice() {
 }
 
 /* ---------- 起動 ---------- */
-/* ---------- 左ナビ：アイコンレール＋スレッド一覧（event 403） ----------
- * PC（900px以上）：左端にタブのアイコンレール、その右にサイドバー（現在のタブ配下のスレッドを階層表示）。下タブは出さない。
- *   サイドバーは開閉でき、状態は localStorage（office-nav-collapsed）に残す。
- * スマホ：左上ボタンで左からドロワーを開く。上段にタブ、下に現在のタブ配下のスレッド。下タブは維持。
- * スレッド一覧は既存の集約（buildSnsThreads / buildDecisionThreads / buildChatThreads / buildPjThreads / 会議の起点）
- * と状態判定（threadStateLabel・awaitingReply）をそのまま使う。相談・DMは共有SNSのグループに出さない（表示分離を維持）。
- * ここで例外が出ても画面全体を止めないよう、組み立ては try/catch で囲む。 */
-const TAB_LABELS = { office: 'オフィス', projects: 'プロジェクト', chat: 'メインチャット', sns: '社内SNS', meetings: '会議' };
-const NAV_DESKTOP_MQ = window.matchMedia ? window.matchMedia('(min-width: 900px)') : { matches: true, addEventListener() {} };
-const SIDE_GROUP_LIMIT = 15;
-function isDesktopNav() { return !!NAV_DESKTOP_MQ.matches; }
 function sideFirstLine(text, n = 60) {
   return String(text || '').split('\n').map((l) => l.trim()).filter(Boolean)[0]?.slice(0, n) || '';
 }
@@ -3048,414 +3196,232 @@ function navScrollTo(el) {
 function afterPaint(fn) { requestAnimationFrame(() => requestAnimationFrame(fn)); }
 function cssKey(k) { return window.CSS && CSS.escape ? CSS.escape(String(k)) : String(k).replace(/"/g, '\\"'); }
 
-/* --- 各スレッドへの移動（該当タブを開き、展開してスクロール） --- */
-function gotoSnsThread(key) {
-  state.sideCurrent.sns = key;
-  switchTab('sns');
-  const t = buildSnsThreads().find((x) => x.key === key);
-  // 絞り込み中で対象カードが隠れる場合は「全て」に戻す
-  if (state.timelineFilter !== 'all' && t && !t.members.some((e) => eventMatchesFilter(e))) {
-    state.timelineFilter = 'all';
-    for (const b of document.querySelectorAll('#tl-filters button[data-filter]')) b.classList.toggle('active', b.dataset.filter === 'all');
+
+const officeDesktop = matchMedia('(min-width: 900px)');
+const officePages = ['home', 'projects', 'meetings', 'schedule'];
+
+function officeButton(label, action, className = 'side-action') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.textContent = label;
+  button.addEventListener('click', action);
+  return button;
+}
+
+function refreshOfficeNavigation() {
+  const main = $('#office-view');
+  main.dataset.page = state.officePage;
+  const fullPanel = !officeDesktop.matches && state.officePanel !== 'week';
+  for (const page of officePages) $('#view-' + page).hidden = page !== state.officePage;
+  $('.office-content').hidden = fullPanel;
+  $('#office-aux').hidden = state.officePanel === 'week' && state.officePage === 'schedule' && officeDesktop.matches;
+  for (const panel of ['week', 'org', 'credits']) $('#aux-' + panel).hidden = panel !== state.officePanel;
+  $('#aux-back').hidden = state.officePanel === 'week';
+  const back = $('#office-back');
+  back.hidden = state.officePage === 'home';
+  back.textContent = state.officePage === 'meetings' && state.meetingBackToSchedule ? '‹ 予定' : '‹ ホーム';
+  for (const button of $('#side-nav').querySelectorAll('button[data-office-page], button[data-office-panel], button[data-project]')) {
+    const selected = button.dataset.officePanel === state.officePanel
+      || (state.officePanel === 'week' && (button.dataset.officePage === state.officePage
+        || (state.officePage === 'projects' && button.dataset.project === state.project)));
+    if (selected) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
   }
-  state.expandedThreads.add(key);
-  renderTimeline();
-  afterPaint(() => navScrollTo(document.querySelector(`#timeline > .thread-card[data-thread="${cssKey(key)}"]`)));
 }
-function gotoPending(key) {
-  state.sideCurrent.sns = `pending:${key}`;
-  switchTab('sns');
-  afterPaint(() => navScrollTo(document.querySelector(`#pending-list .tl-item[data-key="${cssKey(key)}"]`) || $('#pending-box')));
+
+function showOfficePage(page, fromSchedule = false) {
+  const wasHome = state.officePage === 'home';
+  const changed = page !== state.officePage;
+  if (wasHome && changed) state.homeScroll = window.scrollY;
+  state.officePage = page;
+  state.meetingBackToSchedule = fromSchedule;
+  state.officePanel = 'week';
+  refreshOfficeNavigation();
+  if (page === 'schedule') renderCalendar();
+  if (changed || page === 'schedule') window.scrollTo(0, page === 'home' ? state.homeScroll || 0 : 0);
+  setDrawer(false);
 }
-function gotoProject(slug, key) {
-  state.sideCurrent.projects = key || `pj:${slug}`;
-  switchTab('projects');
-  if (key) { state.pjOpenThread = key; renderProjects(); }
-  afterPaint(() => navScrollTo(
-    (key && document.querySelector(`#project-list .pj-thread[data-thread="${cssKey(key)}"]`))
-    || document.querySelector(`#project-list .project-card[data-project="${cssKey(slug)}"]`)));
+
+function showOfficePanel(panel) {
+  const wasFull = !officeDesktop.matches && state.officePanel !== 'week';
+  if (!officeDesktop.matches && !wasFull) state.panelScroll = window.scrollY;
+  state.officePanel = panel;
+  refreshOfficeNavigation();
+  setDrawer(false);
+  if (!officeDesktop.matches) window.scrollTo(0, panel === 'week' ? state.panelScroll || 0 : 0);
+  if (panel !== 'week') $('#aux-back').focus({ preventScroll: true });
 }
-function gotoChat(key, recipient) {
-  state.chatSelected = key || null;
-  if (!key && recipient) state.chatRecipient = recipient;
-  switchTab('chat');
-  renderChat();
-  renderSideNav();
-  afterPaint(() => {
-    if (!isDesktopNav()) navScrollTo($('#view-chat'));
-    if (!key) { const input = $('#chat-input'); if (input) input.focus({ preventScroll: true }); }
+
+function renderWeekSummary() {
+  const today = calTodayKey();
+  const rows = Array.from({ length: 7 }, (_, i) => {
+    const day = calAddDays(today, i);
+    const planned = calPlannedFor(day);
+    const row = officeButton(calLabel(day) + (i === 0 ? ' · 今日' : ''), () => gotoCalendarDate(day), 'week-row');
+    const summary = document.createElement('small');
+    summary.textContent = planned.map((it) => (it.kind === 'slot' ? '枠 · ' : '') + it.time + ' ' + it.title).join(' / ') || '予定なし';
+    row.append(summary);
+    return row;
   });
+  $('#week-summary').replaceChildren(...rows);
 }
+
+function renderThreadSummary(t) {
+  const li = document.createElement('li');
+  li.className = 'thread-card thread-summary';
+  const open = officeButton(sideThreadTitle(t.root), () => gotoSnsThread(t.key), 'thread-summary-link');
+  const st = threadStateLabel(t);
+  const pill = document.createElement('span');
+  pill.className = 'status-pill';
+  pill.dataset.status = st.cls;
+  pill.textContent = st.label;
+  const latest = t.members.at(-1);
+  const meta = document.createElement('small');
+  meta.textContent = [sideActorName(latest), formatTime(t.lastAt), sideFirstLine(parseEvent(latest).body, 90)].filter(Boolean).join(' · ');
+  const project = PROJECTS.find((p) => p.slug === t.project);
+  if (project) {
+    const label = document.createElement('small');
+    label.textContent = project.name;
+    open.prepend(label);
+  }
+  open.append(meta);
+  li.append(open, pill);
+  return li;
+}
+
+function renderOpenThread(threads, newKeys = new Set()) {
+  const t = threads.find((item) => item.key === state.threadDetail);
+  if (!t) {
+    $('#thread-dialog').close();
+    $('#thread-detail').replaceChildren();
+    return;
+  }
+  $('#thread-detail').replaceChildren(renderThreadCard(t, newKeys));
+}
+
+function gotoSnsThread(key) {
+  const threads = buildSnsThreads();
+  const t = threads.find((item) => item.members.some((e) => eventKey(e) === key));
+  if (!t) return;
+  state.threadDetail = t.key;
+  renderOpenThread(threads);
+  if (!$('#thread-dialog').open) $('#thread-dialog').showModal();
+}
+
+function gotoProject(slug, key = null) {
+  state.project = slug;
+  state.pjOpenThread = key;
+  showOfficePage('projects');
+  renderProjects();
+  window.scrollTo(0, 0);
+  if (key) afterPaint(() => navScrollTo($('#project-list [data-thread="' + cssKey(key) + '"]')));
+}
+
 function gotoMeeting(key) {
-  state.sideCurrent.meetings = key;
-  switchTab('meetings');
+  showOfficePage('meetings', state.officePage === 'schedule');
   state.meetingsTouched = true;
   state.expandedMeetings.add(key);
   renderMeetings();
-  afterPaint(() => navScrollTo(document.querySelector(`#meeting-list .meeting-card[data-meeting="${cssKey(key)}"]`)));
-}
-function gotoSection(tab, sel) {
-  state.sideCurrent[tab] = sel;
-  switchTab(tab);
-  afterPaint(() => { const el = $(sel); navScrollTo(el && (el.closest('.panel') || el)); });
+  afterPaint(() => navScrollTo($('#meeting-list [data-meeting="' + cssKey(key) + '"]')));
 }
 
-/* --- タブごとのスレッド一覧（実データ） --- */
-function sideModelOffice() {
-  const order = { blocked: 0, waiting: 1, working: 2, idle: 3 };
-  const emps = buildEmployees().slice().sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.index - b.index);
-  const busy = emps.filter((e) => e.status !== 'idle').length;
-  return {
-    actions: [],
-    groups: [
-      { id: 'office-sections', title: '画面', items: [
-        { key: '#org-title', title: '組織図', sub: `社員${emps.length}名・稼働${busy}名`, onSelect: () => gotoSection('office', '#org-title') },
-        { key: '#credits-title', title: 'クレジット', sub: 'エンジン別の残量・コスト', onSelect: () => gotoSection('office', '#credits-title') },
-      ] },
-      { id: 'office-staff', title: '社員', items: emps.map((e) => ({
-        key: `emp:${e.slug}`, title: e.name,
-        sub: sideFirstLine(String(e.doing || '').trim(), 50) || e.role || '',
-        state: { label: STATUS_LABELS[e.status] || '待機', cls: e.status },
-        onSelect: () => { state.sideCurrent.office = `emp:${e.slug}`; switchTab('office'); openDetail(e.slug); },
-      })) },
-    ],
-  };
-}
-function sideModelProjects() {
-  const pj = buildPjThreads();
-  return {
-    actions: [],
-    groups: PROJECTS.map((proj) => {
-      const threads = pj.filter((t) => t.slug === proj.slug);
-      return {
-        id: `pj-${proj.slug}`, title: proj.name, icon: 'folder',
-        items: [{
-          overview: true, key: `pj:${proj.slug}`, title: '概要・目標と現在地',
-          sub: `話題スレッド${threads.length}件・${proj.asOf}時点`, search: `${proj.name} ${proj.owners}`,
-          state: { label: proj.status, cls: proj.status === '停滞中' ? 'blocked' : /待ち/.test(proj.status) ? 'waiting' : 'working' },
-          onSelect: () => gotoProject(proj.slug, null),
-        }, ...threads.map((t) => {
-          const waiting = awaitingReply(t.members);
-          return {
-            key: t.key, title: sideThreadTitle(t.root),
-            sub: `${sideActorName(t.root)}・${formatTime(t.lastAt)}・${t.members.length}件`,
-            state: waiting ? { label: '返信待ち', cls: 'waiting' } : threadStateLabel(t),
-            current: state.pjOpenThread === t.key,
-            onSelect: () => gotoProject(proj.slug, t.key),
-          };
-        })],
-      };
-    }),
-  };
-}
-function sideModelChat() {
-  const threads = buildChatThreads();
-  const item = (t) => {
-    const p = CHAT_PARTNERS[t.recipient] || CHAT_PARTNERS.yui;
-    const waiting = awaitingReply(t.members);
-    let st = waiting ? { label: '返信待ち', cls: 'waiting' } : threadStateLabel(t);
-    if (st.label === '進行中') st = { label: t.channel === 'dm' ? 'DM' : '相談中', cls: 'idle' };
-    return {
-      key: t.key, title: sideThreadTitle(t.root),
-      sub: `${p.name}・${formatTime(t.lastAt)}・${t.members.length}件`,
-      state: st, current: state.chatSelected === t.key,
-      onSelect: () => gotoChat(t.key),
-    };
-  };
-  const waiting = threads.filter((t) => awaitingReply(t.members));
-  const rest = threads.filter((t) => !awaitingReply(t.members));
-  return {
-    actions: [
-      { label: '結と案を相談（新規）', icon: 'add', onSelect: () => gotoChat(null, 'yui') },
-      { label: '匠にDM', icon: 'add', onSelect: () => gotoChat(null, 'takumi') },
-    ],
-    groups: [
-      { id: 'chat-pinned', title: '返信待ち', icon: 'push_pin', hideEmpty: true, items: waiting.map(item) },
-      { id: 'chat-consult', title: '案の相談（結）', items: rest.filter((t) => t.channel !== 'dm').map(item), emptyText: '相談はまだありません' },
-      { id: 'chat-dm', title: 'DM', items: rest.filter((t) => t.channel === 'dm').map(item), emptyText: 'DMはまだありません' },
-    ],
-  };
-}
-function sideModelSns() {
-  const pending = buildDecisionThreads().filter((t) => t.pending).sort((a, b) => b.pendingAt - a.pendingAt);
-  const groups = [{
-    id: 'sns-pending', title: '判断待ち', icon: 'push_pin', hideEmpty: true,
-    items: pending.map((t) => {
-      const k = eventKey(t.root);
-      return {
-        key: `pending:${k}`, title: sideThreadTitle(t.root),
-        sub: `${sideActorName(t.root)}・${formatTime(pick(t.root, EVENT_FIELDS.time))}・返信${t.replies.length}件`,
-        state: { label: '判断待ち', cls: 'waiting' },
-        onSelect: () => gotoPending(k),
-      };
-    }),
-  }];
-  const order = ['要確認', '判断待ち', '作業中', '進行中', '完了', '記録', '親未取得'];
-  const buckets = new Map(order.map((l) => [l, []]));
-  const pinnedKeys = new Set(pending.map((t) => eventKey(t.root)));
-  for (const t of buildSnsThreads()) {
-    const st = threadStateLabel(t);
-    // 判断待ち（ピン留め）に出したものは、状態別のグループに重ねて出さない
-    if (st.label === '判断待ち' && t.members.some((e) => pinnedKeys.has(eventKey(e)))) continue;
-    if (!buckets.has(st.label)) buckets.set(st.label, []);
-    const proj = t.project ? PROJECTS.find((x) => x.slug === t.project) : null;
-    buckets.get(st.label).push({
-      key: t.key, title: sideThreadTitle(t.root),
-      sub: `${proj ? `${proj.name}・` : ''}${sideActorName(t.root)}・${formatTime(t.lastAt)}・${t.members.length}件`,
-      search: proj ? proj.name : '',
-      state: st, onSelect: () => gotoSnsThread(t.key),
-    });
-  }
-  for (const [label, items] of buckets) {
-    groups.push({ id: `sns-${label}`, title: label, items, hideEmpty: true, collapsed: label === '完了' });
-  }
-  return {
-    actions: [{ label: '社長から投稿', icon: 'add', onSelect: () => {
-      switchTab('sns');
-      afterPaint(() => { navScrollTo($('#view-sns .boss-panel')); const ta = $('#sns-input'); if (ta) ta.focus({ preventScroll: true }); });
-    } }],
-    groups, empty: 'まだスレッドはありません',
-  };
-}
-function sideModelMeetings() {
-  const tops = state.events.filter((ev) => MEETING_TAGS.includes(eventTag(ev) || '') && !pick(ev, EVENT_FIELDS.parent));
-  const counts = new Map();
-  for (const r of state.events) {
-    const pid = pick(r, EVENT_FIELDS.parent);
-    if (pid !== undefined && pid !== null) counts.set(String(pid), (counts.get(String(pid)) || 0) + 1);
-  }
-  const byTag = new Map();
-  for (const ev of tops) {
-    const tag = eventTag(ev) || '会議';
-    if (!byTag.has(tag)) byTag.set(tag, []);
-    const k = eventKey(ev);
-    byTag.get(tag).push({
-      key: k, title: sideThreadTitle(ev),
-      sub: `${formatTime(pick(ev, EVENT_FIELDS.time))}・${sideActorName(ev)}`,
-      state: { label: `発言${(counts.get(k) || 0) + 1}`, cls: 'idle' },
-      onSelect: () => gotoMeeting(k),
-    });
-  }
-  return {
-    actions: [],
-    groups: MEETING_TAGS.filter((t) => byTag.has(t)).map((t) => ({ id: `mtg-${t}`, title: t, items: byTag.get(t) })),
-    empty: 'まだ議事録はありません',
-  };
-}
-const SIDE_MODELS = { office: sideModelOffice, projects: sideModelProjects, chat: sideModelChat, sns: sideModelSns, meetings: sideModelMeetings };
-
-/* --- 描画 --- */
-function sideSelect(fn) {
-  if (!isDesktopNav()) setNavOpen(false); // スマホはドロワーを閉じてから移動
-  try { fn(); } catch (e) { console.warn('[side-nav] select', e && e.message); }
-}
-function renderSideItem(it, tab) {
-  const li = document.createElement('li');
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'side-item';
-  btn.dataset.key = it.key;
-  const cur = it.current !== undefined ? it.current : state.sideCurrent[tab] === it.key;
-  if (cur) btn.setAttribute('aria-current', 'true');
-  const dot = document.createElement('span');
-  dot.className = 'side-dot';
-  dot.dataset.status = it.state ? it.state.cls : 'idle';
-  const text = document.createElement('span');
-  text.className = 'side-item-text';
-  const title = document.createElement('span');
-  title.className = 'side-item-title';
-  title.textContent = it.title || '（本文なし）';
-  text.appendChild(title);
-  if (it.sub) {
-    const sub = document.createElement('span');
-    sub.className = 'side-item-sub';
-    sub.textContent = it.sub;
-    text.appendChild(sub);
-  }
-  btn.append(dot, text);
-  if (it.state) {
-    const st = document.createElement('span');
-    st.className = 'side-state';
-    st.dataset.status = it.state.cls;
-    st.textContent = it.state.label;
-    btn.appendChild(st);
-  }
-  btn.title = [it.title, it.sub, it.state && it.state.label].filter(Boolean).join('\n');
-  btn.addEventListener('click', () => sideSelect(it.onSelect));
-  li.appendChild(btn);
-  return li;
-}
-function renderSideGroup(g, items, searching, tab) {
-  const sec = document.createElement('section');
-  sec.className = 'side-group';
-  sec.dataset.group = g.id;
-  const open = searching ? true : (state.sideGroupOpen.has(g.id) ? state.sideGroupOpen.get(g.id) : !g.collapsed);
-  const head = document.createElement('div');
-  head.className = 'side-group-head';
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'side-group-toggle';
-  toggle.setAttribute('aria-expanded', String(open));
-  toggle.appendChild(iconSvg('chevron_right', 'icon side-chev'));
-  if (g.icon) toggle.appendChild(iconSvg(g.icon, 'icon side-group-icon'));
-  const title = document.createElement('span');
-  title.className = 'side-group-title';
-  title.textContent = g.title;
-  toggle.appendChild(title);
-  if (g.badge) {
-    const b = document.createElement('span');
-    b.className = 'side-group-badge';
-    b.textContent = g.badge;
-    toggle.appendChild(b);
-  }
-  const count = document.createElement('span');
-  count.className = 'side-group-count';
-  count.textContent = String(items.filter((it) => !it.overview).length);
-  toggle.appendChild(count);
-  toggle.addEventListener('click', () => { state.sideGroupOpen.set(g.id, !open); renderSideNav(); });
-  head.appendChild(toggle);
-  sec.appendChild(head);
-  if (!open) return sec;
-  const ul = document.createElement('ul');
-  ul.className = 'side-items';
-  const showAll = searching || state.sideMore.has(g.id);
-  const shown = showAll ? items : items.slice(0, SIDE_GROUP_LIMIT);
-  for (const it of shown) ul.appendChild(renderSideItem(it, tab));
-  if (!items.length && g.emptyText) {
-    const li = document.createElement('li');
-    li.className = 'side-empty';
-    li.textContent = g.emptyText;
-    ul.appendChild(li);
-  }
-  if (shown.length < items.length) {
-    const li = document.createElement('li');
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'side-more';
-    more.textContent = `さらに${items.length - shown.length}件を表示`;
-    more.addEventListener('click', () => { state.sideMore.add(g.id); renderSideNav(); });
-    li.appendChild(more);
-    ul.appendChild(li);
-  }
-  sec.appendChild(ul);
-  return sec;
-}
-function renderSideNav() {
-  const tree = $('#side-tree');
-  if (!tree) return;
-  const tab = state.currentTab || 'office';
-  try {
-    const title = $('#side-title');
-    if (title) title.textContent = TAB_LABELS[tab] || 'スレッド';
-    for (const b of document.querySelectorAll('.side-rail button[data-tab]')) {
-      const on = b.dataset.tab === tab;
-      b.classList.toggle('active', on);
-      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-    }
-    const model = (SIDE_MODELS[tab] || sideModelOffice)();
-    const actions = $('#side-actions');
-    if (actions) actions.replaceChildren(...(model.actions || []).map((a) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'side-action';
-      btn.append(iconSvg(a.icon || 'add'), document.createTextNode(a.label));
-      btn.addEventListener('click', () => sideSelect(a.onSelect));
-      return btn;
-    }));
-    const q = (state.sideQuery || '').trim().toLowerCase();
-    const nodes = [];
-    for (const g of model.groups) {
-      const groupHit = !!q && g.title.toLowerCase().includes(q);
-      const items = q && !groupHit
-        ? g.items.filter((it) => `${it.title} ${it.sub || ''} ${it.search || ''} ${it.state ? it.state.label : ''}`.toLowerCase().includes(q))
-        : g.items;
-      if (q && !items.length && !groupHit) continue;
-      if (!items.length && g.hideEmpty) continue;
-      nodes.push(renderSideGroup(g, items, !!q, tab));
-    }
-    if (!nodes.length) {
-      const p = document.createElement('p');
-      p.className = 'side-empty';
-      p.textContent = q ? '一致するスレッドはありません' : (model.empty || 'スレッドはまだありません');
-      nodes.push(p);
-    }
-    tree.replaceChildren(...nodes);
-  } catch (e) {
-    console.warn('[side-nav] render', e && e.message);
-    const p = document.createElement('p');
-    p.className = 'side-empty';
-    p.textContent = 'スレッド一覧を表示できませんでした（画面の各タブはそのまま使えます）';
-    tree.replaceChildren(p);
-  }
+function listedMeetings(threads = buildSnsThreads()) {
+  return threads.filter((t) => MEETING_TAGS.includes(eventTag(t.root)) && pick(t.root, EVENT_FIELDS.parent) == null);
 }
 
-/* --- 開閉（PC＝サイドバーの折りたたみ、スマホ＝ドロワー） --- */
-function isNavOpen() {
-  return isDesktopNav() ? !document.body.classList.contains('nav-collapsed') : document.body.classList.contains('nav-open');
-}
-function syncNavA11y() {
-  const open = isNavOpen();
-  const toggle = $('#nav-toggle');
-  if (toggle) {
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.setAttribute('aria-label', open ? 'スレッド一覧を閉じる' : 'スレッド一覧を開く');
+function renderOfficeSearch() {
+  const query = $('#office-query').value.trim().toLowerCase();
+  const matches = (text) => text.toLowerCase().includes(query);
+  const results = $('#search-results');
+  const actions = [];
+  const search = $('#search-dialog');
+  const add = (title, go) => actions.push(officeButton(title, () => { search.close(); go(); }));
+  if (query) {
+    for (const p of PROJECTS) {
+      if (matches([p.name, p.owners, p.goal].join(' '))) add(p.name, () => gotoProject(p.slug));
+    }
+    const threads = buildSnsThreads();
+    const meetingKeys = new Set(listedMeetings(threads).map((t) => t.key));
+    for (const t of threads) {
+      if (!t.members.some((ev) => {
+        const parsed = parseEvent(ev);
+        return matches([parsed.body, parsed.tag, sideActorName(ev), ...parsed.attachments.map((file) => file.name)].join(' '));
+      })) continue;
+      add(sideThreadTitle(t.root), () => {
+        if (meetingKeys.has(t.key)) gotoMeeting(t.key);
+        else if (t.project) gotoProject(t.project, t.key);
+        else gotoSnsThread(t.key);
+      });
+    }
   }
-  const aside = $('#side-nav');
-  const backdrop = $('#nav-backdrop');
-  const drawerClosed = !isDesktopNav() && !open;
-  if (aside) { if (drawerClosed) aside.setAttribute('inert', ''); else aside.removeAttribute('inert'); }
-  if (backdrop) backdrop.hidden = isDesktopNav() || !open;
+  results.replaceChildren(...actions);
+  if (!actions.length) results.textContent = query ? '一致する結果はありません。' : '検索語を入力してください。';
 }
-function setNavOpen(open) {
-  if (isDesktopNav()) {
-    document.body.classList.toggle('nav-collapsed', !open);
-    try { localStorage.setItem('office-nav-collapsed', open ? '0' : '1'); } catch (e) { /* noop */ }
-  } else {
-    document.body.classList.toggle('nav-open', open);
-  }
-  syncNavA11y();
-  if (open && !isDesktopNav()) {
-    renderSideNav();
-    const close = $('#nav-close');
-    if (close) close.focus({ preventScroll: true });
-  }
+
+function setDrawer(open) {
+  const show = open && !officeDesktop.matches;
+  document.body.classList.toggle('nav-open', show);
+  $('#nav-toggle').setAttribute('aria-expanded', String(show));
+  $('#nav-backdrop').hidden = !show;
+  $('#side-nav').inert = !officeDesktop.matches && !show;
+  $('#office-view').inert = show;
+  $('.topbar').inert = show;
+  if (show) $('#nav-close').focus();
+  else if ($('#side-nav').contains(document.activeElement) && !officeDesktop.matches) $('#nav-toggle').focus();
 }
+
 function showSideNav(signedIn) {
-  const aside = $('#side-nav');
-  const toggle = $('#nav-toggle');
-  if (aside) aside.hidden = !signedIn;
-  if (toggle) toggle.hidden = !signedIn;
-  document.body.classList.toggle('has-sidenav', !!(signedIn && aside));
-  if (!signedIn) document.body.classList.remove('nav-open');
-  syncNavA11y();
-  if (signedIn) renderSideNav();
+  $('#side-nav').hidden = !signedIn;
+  $('#nav-toggle').hidden = !signedIn;
+  $('#office-actions').hidden = !signedIn;
+  document.body.classList.toggle('has-sidenav', signedIn);
+  setDrawer(false);
 }
-function setupSideNav() {
-  try {
-    if (localStorage.getItem('office-nav-collapsed') === '1') document.body.classList.add('nav-collapsed');
-  } catch (e) { /* noop */ }
-  const toggle = $('#nav-toggle');
-  if (toggle) toggle.addEventListener('click', () => setNavOpen(!isNavOpen()));
-  const close = $('#nav-close');
-  if (close) close.addEventListener('click', () => {
-    setNavOpen(false);
-    if (!isDesktopNav() && toggle) toggle.focus({ preventScroll: true });
+
+function setupOfficeNavigation() {
+  for (const project of PROJECTS) {
+    const button = officeButton(project.name, () => gotoProject(project.slug));
+    button.dataset.project = project.slug;
+    $('#project-nav').append(button);
+  }
+  for (const button of $('#side-nav').querySelectorAll('[data-office-page]')) {
+    button.addEventListener('click', () => showOfficePage(button.dataset.officePage));
+  }
+  for (const button of $('#side-nav').querySelectorAll('[data-office-panel]')) {
+    button.addEventListener('click', () => {
+      state.auxTrigger = button;
+      showOfficePanel(button.dataset.officePanel);
+    });
+  }
+  $('#office-back').addEventListener('click', () => showOfficePage(state.meetingBackToSchedule ? 'schedule' : 'home'));
+  $('#aux-back').addEventListener('click', () => {
+    showOfficePanel('week');
+    (officeDesktop.matches ? state.auxTrigger : $('#nav-toggle'))?.focus({ preventScroll: true });
   });
-  const backdrop = $('#nav-backdrop');
-  if (backdrop) backdrop.addEventListener('click', () => setNavOpen(false));
-  document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && !isDesktopNav() && isNavOpen()) {
-      setNavOpen(false);
-      if (toggle) toggle.focus({ preventScroll: true });
-    }
+  $('#office-calendar').addEventListener('click', () => showOfficePage('schedule'));
+  $('#office-pending').addEventListener('click', () => {
+    showOfficePage('home');
+    $('#pending-box').focus({ preventScroll: true });
+    navScrollTo($('#pending-box'));
   });
-  const onMq = () => { document.body.classList.remove('nav-open'); syncNavA11y(); };
-  if (NAV_DESKTOP_MQ.addEventListener) NAV_DESKTOP_MQ.addEventListener('change', onMq);
-  else if (NAV_DESKTOP_MQ.addListener) NAV_DESKTOP_MQ.addListener(onMq);
-  const search = $('#side-search');
-  if (search) search.addEventListener('input', () => { state.sideQuery = search.value; renderSideNav(); });
-  // ドロワー内のタブは、押してもドロワーを開いたまま（そのタブのスレッドを選べるように）
-  syncNavA11y();
+  $('#office-search').addEventListener('click', () => {
+    renderOfficeSearch();
+    $('#search-dialog').showModal();
+  });
+  $('#office-query').addEventListener('input', renderOfficeSearch);
+  $('#thread-dialog').addEventListener('close', () => {
+    if (!$('#thread-dialog').open) state.threadDetail = null;
+  });
+  $('#nav-toggle').addEventListener('click', () => setDrawer(!document.body.classList.contains('nav-open')));
+  $('#nav-close').addEventListener('click', () => setDrawer(false));
+  $('#nav-backdrop').addEventListener('click', () => setDrawer(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && document.body.classList.contains('nav-open')) setDrawer(false);
+  });
+  officeDesktop.addEventListener('change', () => { setDrawer(false); refreshOfficeNavigation(); });
+  renderWeekSummary();
+  refreshOfficeNavigation();
 }
 
 async function main() {
@@ -3475,10 +3441,10 @@ async function main() {
   setupLogin();
   setupDetail();
   setupTimelineFilter();
-  setupSideNav();
-  setupTabs();
+
+  setupCalendar();
+  setupOfficeNavigation();
   setupCompose();
-  setupChat();
   setupVoice();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {

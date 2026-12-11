@@ -382,12 +382,7 @@ h1, h2, h3, p { margin: 0; }
   .org-leader[data-leader="urara"] { max-width: 100%; }
 }
 
-.tabs { display: flex; gap: 8px; margin: 4px 0 14px; }
-.tabs button {
-  font: inherit; font-size: 15px; font-weight: 700; padding: 8px 20px; border-radius: 99px;
-  border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
-}
-.tabs button.active { background: var(--text); color: var(--bg, #fff); border-color: var(--text); }
+
 .timeline.sns .tl-item.msg .tl-message {
   background: var(--surface-2, rgba(127,127,127,.08));
   border: 1px solid var(--border);
@@ -400,12 +395,13 @@ h1, h2, h3, p { margin: 0; }
 .mention-bar {
   display: flex; gap: 6px; overflow-x: auto; padding: 4px 4px 8px; margin-bottom: 12px;
 }
-.mention-bar button {
-  flex: 0 0 auto; min-width: 60px; min-height: 54px; padding: 6px;
-  display: grid; justify-items: center; gap: 4px;
-  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
-  border-radius: 10px; font: inherit; font-size: 12px; cursor: pointer;
+.mention-member {
+  flex: none; min-width: 60px; display: grid; justify-items: center; gap: 2px; padding: 5px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
 }
+.mention-member button { border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; padding: 2px; }
+.mention-member .mention-name { font-size: 12px; width: 100%; border-radius: 4px; }
+.mention-member .mention-name:hover { color: var(--accent); }
 .mention-bar .avatar { width: 36px; height: 36px; }
 .profile-trigger {
   padding: 0; border: 0; color: inherit; font: inherit; cursor: pointer;
@@ -504,14 +500,8 @@ h1, h2, h3, p { margin: 0; }
  * v2: 添付・いまの状況（v3 で社長室タブは廃止 → 社内SNSに統合）
  * =================================================================== */
 /* タブの件数バッジ（判断待ち） */
-.tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; }
-.tab-badge {
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px;
   background: var(--st-blocked); color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center;
-}
-@media (max-width: 520px) {
-  .tabs { flex-wrap: wrap; gap: 6px; }
-  .tabs button { padding: 7px 14px; font-size: 14px; }
 }
 
 /* v3: 社長用入力窓（社内SNSタブ最上部）と判断待ち */
@@ -594,74 +584,6 @@ h1, h2, h3, p { margin: 0; }
 .status-task.is-empty { color: var(--muted); }
 
 /* ===== 相談・DMタブ（用件別スレッド） ===== */
-.chat-panel { padding: 0; overflow: hidden; }
-.chat-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 70vh; }
-.chat-side { border-right: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.chat-new-btn {
-  font: inherit; font-weight: 700; cursor: pointer; text-align: left;
-  background: var(--surface-2); color: var(--text);
-  border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px;
-}
-.chat-new-btn:hover { border-color: var(--accent); color: var(--accent); }
-.chat-threads { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
-.chat-thread-btn {
-  font: inherit; cursor: pointer; text-align: left; width: 100%;
-  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px;
-  background: none; border: 0; border-radius: 10px; padding: 7px 8px; color: var(--text);
-}
-.chat-thread-btn:hover { background: var(--surface-2); }
-.chat-thread-btn[aria-current="true"] { background: var(--surface-2); outline: 1px solid var(--border); }
-.chat-thread-icon { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); font-weight: 700; }
-.chat-thread-icon img { width: 100%; height: 100%; object-fit: cover; }
-.chat-thread-subject { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
-.chat-thread-badge { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 99px; padding: 1px 7px; }
-.chat-main { display: flex; flex-direction: column; min-width: 0; }
-.chat-header {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px 16px; border-bottom: 1px solid var(--border);
-}
-.chat-partner-icon { width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--surface-2); font-weight: 700; flex: none; }
-.chat-partner-icon img { width: 100%; height: 100%; object-fit: cover; }
-.chat-partner-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.chat-partner-copy select {
-  font: inherit; font-size: 13px; color: var(--muted);
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 2px 6px;
-  max-width: 180px;
-}
-.chat-partner-copy strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; max-height: 62vh; }
-.chat-empty { margin: auto; text-align: center; max-width: 420px; }
-.chat-empty-title { font-size: 20px; font-weight: 700; margin: 0 0 8px; }
-.chat-msg { max-width: 760px; }
-.chat-msg[data-author="retsu"] { align-self: flex-end; text-align: left; }
-.chat-msg-head { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 3px; }
-.chat-msg-head time { color: var(--muted); font-size: 12px; }
-.chat-status-badge { font-size: 11px; font-weight: 700; color: var(--accent); border: 1px solid var(--border); border-radius: 99px; padding: 1px 8px; }
-.chat-msg-body {
-  margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.65;
-  background: var(--surface-2); border-radius: 12px; padding: 9px 13px;
-}
-.chat-msg[data-author="retsu"] .chat-msg-body { background: var(--accent); color: var(--accent-text); }
-.chat-composer { border-top: 1px solid var(--border); padding: 12px 16px; }
-.chat-input-row { display: flex; gap: 10px; align-items: flex-end; }
-.chat-input-row textarea {
-  flex: 1; font: inherit; resize: vertical; min-height: 44px;
-  background: var(--surface); color: var(--text);
-  border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
-}
-.chat-input-row button {
-  font: inherit; font-weight: 700; cursor: pointer; flex: none;
-  width: 44px; height: 44px; border-radius: 50%; border: 0;
-  background: var(--accent); color: var(--accent-text);
-}
-.chat-input-row button:disabled { opacity: .5; cursor: default; }
-@media (max-width: 760px) {
-  .chat-layout { grid-template-columns: minmax(0, 1fr); }
-  .chat-side { border-right: 0; border-bottom: 1px solid var(--border); }
-  .chat-threads { flex-direction: row; overflow-x: auto; }
-  .chat-thread-btn { width: auto; max-width: 220px; flex: none; }
-  .chat-messages { max-height: none; }
-}
 
 /* ===== UX改善 2026-12-11: 集約カード / プロジェクト / 処理中表示 / 音声入力 ===== */
 .thread-card {
@@ -706,7 +628,6 @@ h1, h2, h3, p { margin: 0; }
   animation: waiting-pulse 1.6s ease-in-out infinite;
 }
 @keyframes waiting-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
-.chat-thread-badge.is-waiting { background: var(--st-waiting-bg); color: var(--st-waiting); font-weight: 700; }
 
 .mic-btn {
   font: inherit; cursor: pointer; flex: none;
@@ -776,35 +697,14 @@ h1, h2, h3, p { margin: 0; }
   .timeline.sns .tl-item.reply { margin-left: 16px; }
 }
 
-/* スマホ：タブを下部固定バー（アイコン付き）にする（社長指示 event 300）。event 403 で PC 境界（900px）に合わせて 899px まで */
-/* .tab-icon はアイコン節で定義 */
-@media (max-width: 899px) {
-  .tabs {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
-    margin: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    background: var(--surface); border-top: 1px solid var(--border);
-    justify-content: space-around;
-  }
-  .tabs button {
-    flex-direction: column; gap: 2px; font-size: 11px;
-    padding: 6px 8px; border-color: transparent; background: none;
-  }
-  .tabs button.active { background: var(--surface-2); color: var(--text); border-color: var(--border); }
-  /* .tab-icon サイズはアイコン節のメディアクエリで定義 */
-  body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
-}
-
 /* ===== アイコン（Material Symbols） ===== */
 .icon { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; vertical-align: -0.22em; }
 .brand-mark { display: inline-flex; color: var(--accent); }
 .brand-mark .icon { width: 26px; height: 26px; }
 #theme-icon { display: inline-flex; }
 #theme-icon .icon { width: 18px; height: 18px; }
-.tab-icon { width: 18px; height: 18px; }
 .mic-btn .icon { width: 20px; height: 20px; }
 .sns-compose-row .mic-btn .icon { width: 18px; height: 18px; }
-.chat-input-row button .icon { width: 20px; height: 20px; }
-.chat-new-btn { display: inline-flex; align-items: center; gap: 6px; }
 .attach-btn { display: inline-flex; align-items: center; gap: 4px; }
 .att-chip { gap: 5px; }
 .att-pending label, .att-pending span { display: inline-flex; align-items: center; gap: 4px; }
@@ -817,15 +717,11 @@ h1, h2, h3, p { margin: 0; }
 /* アイコンだけの丸ボタン（マイク・送信・添付チップの×など）：中身を枠の中央に置く（event 379）
    原因：button の既定 padding（1px 6px）や行ごとの button 共通指定（.sns-compose-row button の 7px 18px）が
    小さい丸ボタンに残って中身の枠が右に片寄っていた／送信ボタンは grid 未適用で SVG がインライン扱いになり、行の baseline 基準で下にずれていた。
-   行ごとの共通指定（.chat-input-row button / .sns-compose-row button と同じ詳細度）より後ろに置いて上書きする。 */
 button.icon-btn { display: inline-grid; place-items: center; padding: 0; line-height: 0; }
 button.icon-btn > .icon { display: block; vertical-align: 0; }
 /* 送信（右向き三角）は外接枠の中央だと重心が左に寄って見えるため、アイコン幅の 5%（20px で 1px）右へ寄せて光学的な中央にする */
 button.icon-btn--send > .icon { transform: translateX(5%); }
 .icon-credit { text-align: center; padding: 18px 0 6px; font-size: 11px; }
-@media (max-width: 899px) {
-  .tab-icon { width: 22px; height: 22px; }
-}
 
 /* ===== event 395: 録音中の波形（右から左へ流れる）。録音中だけ JS が挿入し、停止で取り除く ===== */
 .voice-wave {
@@ -833,7 +729,6 @@ button.icon-btn--send > .icon { transform: translateX(5%); }
   margin: 4px 0; border-radius: 8px;
   color: var(--st-blocked, #d33); background: var(--st-blocked-bg, rgba(220, 50, 50, .08));
 }
-.chat-composer > .voice-wave { margin: 0 0 8px; }
 .pj-composer > .voice-wave { margin: 0; }
 .sns-compose > .voice-wave { margin: 6px 0 24px; } /* マイク上の「録音中」ラベルと重ならないように */
 
@@ -844,7 +739,7 @@ button.icon-btn--send > .icon { transform: translateX(5%); }
   position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-:root { --rail-w: 76px; --side-w: 288px; }
+:root { --side-w: 232px; }
 .nav-toggle { width: 40px; height: 40px; border-radius: 10px; flex: none; margin-right: 2px; }
 .nav-toggle .icon { width: 24px; height: 24px; }
 .side-nav {
@@ -852,28 +747,11 @@ button.icon-btn--send > .icon { transform: translateX(5%); }
   display: flex; background: var(--surface); border-right: 1px solid var(--border);
 }
 .side-nav[hidden] { display: none; }
-.side-rail {
-  width: var(--rail-w); flex: none; display: flex; flex-direction: column; gap: 4px;
-  padding: 12px 6px; border-right: 1px solid var(--border); background: var(--bg);
-}
-.side-rail button {
-  font: inherit; position: relative; cursor: pointer;
-  display: flex; flex-direction: column; align-items: center; gap: 3px;
-  padding: 9px 2px 7px; border: 0; border-radius: 12px; background: none; color: var(--muted);
-  font-size: 10.5px; font-weight: 700; line-height: 1.25;
-}
-.side-rail button:hover { background: var(--surface-2); color: var(--text); }
-.side-rail button.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-.rail-icon { width: 24px; height: 24px; }
-.rail-label { text-align: center; overflow-wrap: anywhere; }
-.rail-badge { position: absolute; top: 3px; right: 6px; min-width: 18px; height: 18px; line-height: 18px; font-size: 11px; padding: 0 5px; }
 .side-panel { width: var(--side-w); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .side-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 10px 6px 16px; }
 .side-title { font-size: 15px; }
 .side-close { width: 36px; height: 36px; border-radius: 10px; }
 .side-close .icon { width: 22px; height: 22px; }
-.side-actions { display: flex; flex-direction: column; gap: 2px; padding: 0 8px; }
-.side-actions:empty { display: none; }
 .side-action {
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left;
   display: flex; align-items: center; gap: 10px; padding: 8px 10px;
@@ -881,89 +759,30 @@ button.icon-btn--send > .icon { transform: translateX(5%); }
 }
 .side-action:hover { background: var(--surface-2); }
 .side-action .icon { width: 20px; height: 20px; }
-.side-search {
-  margin: 6px 12px 6px; display: flex; align-items: center; gap: 8px; padding: 6px 10px;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--muted);
-}
-.side-search input { flex: 1; min-width: 0; font: inherit; font-size: 14px; border: 0; background: none; color: var(--text); outline: none; }
-.side-search:focus-within { border-color: var(--accent); }
 .side-tree { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 20px; }
-.side-group { margin-top: 8px; }
-.side-group-head { display: flex; align-items: center; }
-.side-group-toggle {
-  flex: 1; min-width: 0; font: inherit; cursor: pointer; text-align: left;
-  display: flex; align-items: center; gap: 6px; padding: 6px 8px;
-  border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 12.5px; font-weight: 700;
-}
-.side-group-toggle:hover { background: var(--surface-2); color: var(--text); }
-.side-chev { width: 16px; height: 16px; transition: transform .15s; }
-.side-group-toggle[aria-expanded="true"] .side-chev { transform: rotate(90deg); }
-.side-group-icon { width: 16px; height: 16px; }
-.side-group-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.side-group-badge { font-size: 10.5px; font-weight: 600; border: 1px solid var(--border); border-radius: 99px; padding: 0 6px; white-space: nowrap; }
-.side-group-count { margin-left: auto; font-weight: 600; font-size: 11.5px; }
-.side-items { list-style: none; margin: 0 0 0 15px; padding: 2px 0 2px 6px; border-left: 1px solid var(--border); }
-.side-item {
-  font: inherit; width: 100%; cursor: pointer; text-align: left;
-  display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px;
-  padding: 7px 8px; border: 0; border-radius: 10px; background: none; color: var(--text);
-}
-.side-item:hover { background: var(--surface-2); }
-.side-item[aria-current="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
-.side-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--st-idle); }
-.side-dot[data-status="working"] { background: var(--st-working); }
-.side-dot[data-status="waiting"] { background: var(--st-waiting); }
-.side-dot[data-status="blocked"] { background: var(--st-blocked); }
-.side-item-text { display: flex; flex-direction: column; min-width: 0; }
-.side-item-title { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.side-item-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.side-state {
-  font-size: 11px; font-weight: 700; white-space: nowrap; padding: 1px 7px; border-radius: 99px;
-  background: var(--st-idle-bg); color: var(--muted);
-}
-.side-state[data-status="working"] { background: var(--st-working-bg); color: var(--st-working); }
-.side-state[data-status="waiting"] { background: var(--st-waiting-bg); color: color-mix(in srgb, var(--st-waiting) 75%, var(--text)); }
-.side-state[data-status="blocked"] { background: var(--st-blocked-bg); color: var(--st-blocked); }
-.side-more { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 6px 8px; cursor: pointer; }
-.side-empty { font-size: 12px; color: var(--muted); padding: 6px 8px; list-style: none; }
 .nav-flash { animation: nav-flash 1.6s ease-out; }
 @keyframes nav-flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
-.panel, .thread-card, .project-card, .pj-thread, .meeting-card, .timeline .tl-item, #view-chat { scroll-margin-top: 72px; }
+.panel, .thread-card, .project-card, .pj-thread, .meeting-card, .timeline .tl-item { scroll-margin-top: 72px; }
 .modal-overlay { z-index: 70; }
 
-/* PC：レール｜サイドバー｜メイン の3カラム。下タブは出さない */
+/* PCの固定ナビ */
 @media (min-width: 900px) {
-  body.has-sidenav { padding-left: calc(var(--rail-w) + var(--side-w)); }
-  body.has-sidenav.nav-collapsed { padding-left: var(--rail-w); }
-  body.nav-collapsed .side-panel { display: none; }
-  body.has-sidenav .tabs { display: none; }
+  body.has-sidenav { padding-left: var(--side-w); }
   .nav-backdrop { display: none !important; }
-  /* サイドバーに相談・DMの一覧と新規ボタンがあるので、メインチャット内の一覧は畳む（サイドバーを閉じたときは従来どおり表示） */
-  body.has-sidenav:not(.nav-collapsed) .chat-layout { grid-template-columns: minmax(0, 1fr); }
-  body.has-sidenav:not(.nav-collapsed) .chat-side { display: none; }
 }
-/* スマホ：左から開くドロワー（上段にタブ、下にスレッド一覧） */
+/* スマホのドロワー */
 @media (max-width: 899px) {
   .side-nav {
     width: min(86vw, 360px); flex-direction: column;
     transform: translateX(-102%); transition: transform .22s ease, visibility .22s; visibility: hidden;
   }
   body.nav-open .side-nav { transform: none; visibility: visible; box-shadow: 0 0 40px rgba(0, 0, 0, .28); }
-  .side-rail {
-    width: auto; flex-direction: row; justify-content: space-between; gap: 2px;
-    padding: calc(10px + env(safe-area-inset-top)) 8px 8px; border-right: 0; border-bottom: 1px solid var(--border);
-  }
-  .side-rail button { flex: 1; min-width: 0; padding: 7px 1px 6px; font-size: 10px; }
-  .rail-icon { width: 22px; height: 22px; }
-  .rail-badge { top: 1px; right: 2px; }
   .side-panel { width: auto; flex: 1; min-height: 0; }
-  .side-search input { font-size: 16px; } /* iOS のズーム防止 */
-  .side-item { padding: 9px 8px; }
   .nav-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .38); }
   body.nav-open { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .side-nav, .side-chev { transition: none; }
+  .side-nav { transition: none; }
   .nav-flash { animation: none; outline: 2px solid var(--accent); }
 }
 /* スマホのトップバー：左上のドロワーボタンを足した分、ブランドは省略表示にしてボタン類を折り返さない（event 403） */
@@ -972,4 +791,172 @@ button.icon-btn--send > .icon { transform: translateX(5%); }
 @media (max-width: 520px) {
   .brand-sub { display: none; }
   .topbar { gap: 8px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+}
+
+/* ===== スケジュール（月／週カレンダー。task 371） ===== */
+.cal-k-meeting { --cal-c: var(--accent); }
+.cal-k-publish { --cal-c: #e0603a; }
+.cal-k-slot    { --cal-c: #22a55b; }
+.cal-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
+.cal-nav { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cal-nav-btn { width: 36px; height: 36px; border-radius: 50%; }
+.cal-nav-btn .icon { width: 22px; height: 22px; }
+.cal-today { padding: 6px 14px; border-radius: 999px; }
+.cal-title { margin: 0 0 0 6px; font-size: 18px; white-space: nowrap; }
+.cal-view-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.cal-view-switch button { border: 0; background: var(--surface); color: var(--text); padding: 6px 16px; font: inherit; font-size: 14px; cursor: pointer; }
+.cal-view-switch button + button { border-left: 1px solid var(--border); }
+.cal-view-switch button.active { background: var(--text); color: var(--bg); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.cal-legend button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font: inherit; font-size: 12px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+}
+.cal-legend button.is-off { color: var(--muted); text-decoration: line-through; opacity: .7; }
+.cal-swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--cal-c); }
+.cal-k-slot .cal-swatch { background: transparent; border: 2px dashed var(--cal-c); width: 8px; height: 8px; }
+.cal-legend button.is-off .cal-swatch { opacity: .35; }
+
+.cal-weekhead, .cal-body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-weekhead { font-size: 12px; color: var(--muted); text-align: center; padding-bottom: 4px; }
+.cal-weekhead .is-sun, .cal-cell.is-sun .cal-num, .cal-cell.is-sun .cal-wd { color: #d9534f; }
+.cal-weekhead .is-sat, .cal-cell.is-sat .cal-num, .cal-cell.is-sat .cal-wd { color: #3b7dd8; }
+.cal-body { border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.cal-cell {
+  display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; min-height: 96px; padding: 4px;
+  border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); border-radius: 0;
+  background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.cal-cell:hover { background: var(--surface-2); }
+.cal-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cal-cell.is-other { background: var(--surface-2); }
+.cal-cell.is-other .cal-date, .cal-cell.is-other .cal-items { opacity: .5; }
+.cal-cell.is-selected { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-date { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.cal-num { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 50%; font-weight: 600; }
+.cal-cell.is-today .cal-num { background: var(--accent); color: var(--accent-text) !important; }
+.cal-items { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-item {
+  display: flex; gap: 4px; min-width: 0; font-size: 11px; line-height: 1.35; padding: 1px 4px; border-radius: 4px;
+  background: color-mix(in srgb, var(--cal-c) 14%, transparent); border-left: 3px solid var(--cal-c);
+}
+.cal-item.cal-k-slot { background: transparent; border-left-style: dashed; }
+.cal-item-time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cal-item-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-more { font-size: 11px; color: var(--muted); padding-left: 4px; }
+.cal-none { font-size: 11px; }
+/* 週表示（PC）：7列、各日の予定を全部並べる */
+.cal-week .cal-cell { min-height: 180px; }
+.cal-week .cal-item { flex-direction: column; gap: 0; }
+.cal-week .cal-item-title { white-space: normal; overflow-wrap: anywhere; }
+.cal-week .cal-wd { color: var(--muted); }
+.cal-foot { margin: 8px 0 0; }
+
+/* 選択日の詳細 */
+.cal-day-list { list-style: none; margin: 0; padding: 0; }
+.cal-detail { display: grid; grid-template-columns: 4.2em auto minmax(0, 1fr) auto; align-items: start; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.cal-detail:last-child { border-bottom: 0; }
+.cal-detail-time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.cal-chip { font-size: 11px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; background: color-mix(in srgb, var(--cal-c, var(--muted)) 16%, transparent); border: 1px solid color-mix(in srgb, var(--cal-c, var(--muted)) 50%, transparent); }
+.cal-detail.cal-k-slot .cal-chip { border-style: dashed; background: transparent; }
+.cal-detail-main { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.cal-r-meeting { --cal-c: var(--accent); }
+.cal-r-start { --cal-c: var(--st-waiting, #d99a1e); }
+.cal-r-done { --cal-c: var(--st-working); }
+.cal-go { padding: 2px 10px; font-size: 12px; }
+.cal-rec-head { font-size: 14px; margin: 16px 0 4px; color: var(--muted); }
+
+
+@media (max-width: 640px) {
+  .cal-title { font-size: 16px; }
+  .cal-view-switch button { padding: 5px 14px; }
+  /* 月表示：セルは色の点で件数を示す（文字は詳細側で読む） */
+  .cal-month .cal-cell { min-height: 58px; padding: 3px 2px; align-items: center; }
+  .cal-month .cal-date { justify-content: center; }
+  .cal-month .cal-items { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 3px; }
+  .cal-month .cal-item { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 50%; background: var(--cal-c); }
+  .cal-month .cal-item.cal-k-slot { background: transparent; border: 1.5px dashed var(--cal-c); width: 7px; height: 7px; box-sizing: border-box; }
+  .cal-month .cal-item > span { display: none; }
+  .cal-month .cal-more { font-size: 10px; padding: 0; line-height: 7px; }
+  /* 週表示：日ごとの縦リストにする（横溢れ・文字重なりを防ぐ） */
+  .cal-week .cal-weekhead { display: none; }
+  .cal-week .cal-body { grid-template-columns: minmax(0, 1fr); }
+  .cal-week .cal-cell { flex-direction: row; min-height: 0; gap: 10px; padding: 8px 6px; }
+  .cal-week .cal-date { flex: none; width: 52px; flex-direction: column; gap: 0; }
+  .cal-week .cal-items { flex: 1; }
+  .cal-week .cal-item { flex-direction: row; gap: 6px; font-size: 12px; }
+  .cal-detail { grid-template-columns: 3.8em minmax(0, 1fr) auto; }
+  .cal-detail .cal-chip { grid-column: 2; justify-self: start; }
+  .cal-detail .cal-detail-main { grid-column: 2 / 4; }
+  .cal-detail .cal-go { grid-column: 3; grid-row: 1; }
+}
+
+
+/* 単一オフィス */
+:root { --office-header: calc(58px + env(safe-area-inset-top)); }
+.topbar { position: sticky; top: 0; z-index: 45; height: var(--office-header); }
+.office-actions { display: flex; align-items: center; gap: 6px; }
+.office-actions .btn { white-space: nowrap; }
+.office-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); align-items: start; gap: 16px; }
+.office-content, #office-aux { min-width: 0; }
+.office-content > div > .panel + .panel { margin-top: 12px; }
+.office-back { margin-bottom: 10px; }
+.office-layout:has(> #office-aux[hidden]) { grid-template-columns: minmax(0, 1fr); }
+#office-aux { position: sticky; top: calc(var(--office-header) + 12px); max-height: calc(100dvh - var(--office-header) - 24px); overflow: auto; }
+#office-aux .panel-head { flex-wrap: wrap; }
+#office-aux .org-members, #office-aux .credits-grid { grid-template-columns: minmax(0, 1fr); }
+#office-aux .legend { flex-wrap: wrap; }
+.side-tree .side-action, #project-nav .side-action { width: 100%; overflow-wrap: anywhere; }
+.side-action[aria-current="page"] { color: var(--accent); background: var(--surface-2); }
+.project-tree { padding: 8px 0; }
+.project-tree summary { padding: 6px 10px; cursor: pointer; font-size: 13px; font-weight: 700; }
+#project-nav { margin-left: 12px; border-left: 1px solid var(--border); padding-left: 5px; }
+#project-nav .side-action { font-size: 13px; }
+.week-row { display: block; width: 100%; text-align: left; background: none; color: var(--text); border: 0; border-bottom: 1px solid var(--border); padding: 9px 2px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.week-row:last-child { border-bottom: 0; }
+.week-row:hover { color: var(--accent); }
+.week-row small, .thread-summary-link small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+.mention-bar { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
+.mention-bar button { flex: none; }
+.sns-compose-row { justify-content: flex-end; }
+#pending-box, .panel, .thread-card, .project-card, .pj-thread, .meeting-card { scroll-margin-top: calc(var(--office-header) + 12px); }
+.pending-list .side-action { width: 100%; overflow-wrap: anywhere; }
+.thread-summary { display: flex; align-items: start; gap: 8px; }
+.thread-summary-link { font: inherit; font-weight: 700; min-width: 0; flex: 1; border: 0; background: none; color: var(--text); padding: 0; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.thread-summary-link:hover { color: var(--accent); }
+.thread-summary .status-pill { flex: none; }
+#office-aux .org-member-namerow { flex-wrap: wrap; gap: 2px 6px; }
+#office-aux .org-member-name { white-space: normal; overflow-wrap: anywhere; }
+.office-dialog { width: min(720px, calc(100% - 24px)); max-height: 85dvh; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); }
+.office-dialog::backdrop { background: rgba(0, 0, 0, .38); }
+#office-query { width: 100%; padding: 9px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+.search-results { margin-top: 10px; }
+.search-results .side-action { width: 100%; overflow-wrap: anywhere; }
+
+@media (min-width: 900px) {
+  .side-nav { top: var(--office-header); }
+  #aux-org .org-group.chatgpt .org-member-main { flex-direction: column; align-items: flex-start; gap: 4px; }
+  #aux-org .org-group.chatgpt .org-member-text { width: 100%; }
+  #aux-org .org-group.chatgpt .avatar { width: 34px; height: 34px; }
+  .nav-toggle, .side-close { display: none; }
+  body.has-sidenav .topbar { margin-left: calc(-1 * var(--side-w)); }
+}
+@media (max-width: 899px) {
+  body { padding-bottom: env(safe-area-inset-bottom); }
+  .side-nav { padding-top: env(safe-area-inset-top); }
+  .office-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #office-aux { position: static; max-height: none; overflow: visible; }
+  .office-layout:has(#aux-week:not([hidden])) #office-aux { display: none; }
+  #office-view[data-page="schedule"] #office-aux:has(#aux-week:not([hidden])) { display: block; }
+  .topbar-actions { gap: 3px; }
+  .office-actions { gap: 3px; }
+  .brand-mark, .rt-status { display: none; }
+  .nav-toggle { width: 34px; }
+  button.nav-toggle .icon, button.side-close .icon { width: 20px; height: 20px; }
+  button.nav-toggle, button.side-close { gap: 0; padding: 0; }
+  .brand { gap: 4px; }
+  .office-actions .btn, #theme-toggle, #logout-btn { padding-inline: 6px; }
+  .tl-filters { flex-wrap: nowrap; overflow-x: auto; }
+  .tl-filters button { flex: none; }
+  .project-card, .cal-detail-main { overflow-wrap: anywhere; }
 }

@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
   <title>AIカンパニー オフィス</title>
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261211-final2">
+  <link rel="stylesheet" href="style.css?v=20261211-627">
   <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
   <script>
     (function () {
@@ -19,7 +19,7 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261211-final2" defer></script>
+  <script src="app.js?v=20261211-627" defer></script>
 </head>
 <body>
   <!-- アイコン: Material Symbols by Google (Apache License 2.0)。原本は icons/ 配下 -->
@@ -51,16 +51,23 @@
     <symbol id="icon-search" viewBox="0 -960 960 960"><path d="M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z"/></symbol>
     <symbol id="icon-chevron_right" viewBox="0 -960 960 960"><path d="M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z"/></symbol>
     <symbol id="icon-push_pin" viewBox="0 -960 960 960"><path d="m640-480 80 80v80H520v240l-40 40-40-40v-240H240v-80l80-80v-280h-40v-80h400v80h-40v280Zm-286 80h252l-46-46v-314H400v314l-46 46Zm126 0Z"/></symbol>
+    <symbol id="icon-calendar_month" viewBox="0 -960 960 960"><path d="M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Zm280 240q-17 0-28.5-11.5T440-440q0-17 11.5-28.5T480-480q17 0 28.5 11.5T520-440q0 17-11.5 28.5T480-400Zm-188.5-11.5Q280-423 280-440t11.5-28.5Q303-480 320-480t28.5 11.5Q360-457 360-440t-11.5 28.5Q337-400 320-400t-28.5-11.5ZM640-400q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440q0 17-11.5 28.5T640-400ZM480-240q-17 0-28.5-11.5T440-280q0-17 11.5-28.5T480-320q17 0 28.5 11.5T520-280q0 17-11.5 28.5T480-240Zm-188.5-11.5Q280-263 280-280t11.5-28.5Q303-320 320-320t28.5 11.5Q360-297 360-280t-11.5 28.5Q337-240 320-240t-28.5-11.5ZM640-240q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320q17 0 28.5 11.5T680-280q0 17-11.5 28.5T640-240Z"/></symbol>
+    <symbol id="icon-chevron_left" viewBox="0 -960 960 960"><path d="M560-240 320-480l240-240 56 56-184 184 184 184-56 56Z"/></symbol>
     <symbol id="icon-left_panel_close" viewBox="0 -960 960 960"><path d="M660-320v-320L500-480l160 160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm120-80v-560H200v560h120Zm80 0h360v-560H400v560Zm-80 0H200h120Z"/></symbol>
     <symbol id="icon-left_panel_open" viewBox="0 -960 960 960"><path d="M500-640v320l160-160-160-160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm120-80v-560H200v560h120Zm80 0h360v-560H400v560Zm-80 0H200h120Z"/></symbol>
   </svg>
   <header class="topbar">
     <div class="brand">
-      <button id="nav-toggle" class="btn btn-ghost icon-btn nav-toggle" type="button" aria-label="スレッド一覧を開く" title="スレッド一覧" aria-controls="side-nav" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#icon-menu"/></svg></button>
+      <button id="nav-toggle" class="btn btn-ghost icon-btn nav-toggle" type="button" aria-label="メニューを開く" title="メニュー" aria-controls="side-nav" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="#icon-menu"/></svg></button>
       <span class="brand-mark" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#icon-apartment"/></svg></span>
-      <h1>AIカンパニー <span class="brand-sub">オフィス</span></h1>
+      <h1>オフィス</h1>
     </div>
     <div class="topbar-actions">
+      <div id="office-actions" class="office-actions" hidden>
+        <button id="office-search" class="btn" type="button">検索</button>
+        <button id="office-calendar" class="btn" type="button">予定</button>
+        <button id="office-pending" class="btn" type="button">判断待ち <span id="pending-badge" class="pending-count" hidden>0</span></button>
+      </div>
       <span id="rt-status" class="rt-status" data-state="off" title="リアルタイム接続状態">
         <span class="rt-dot" aria-hidden="true"></span><span class="rt-label">未接続</span>
       </span>
@@ -71,28 +78,19 @@
     </div>
   </header>
 
-  <!-- 左ナビ（event 403）：PC＝アイコンレール＋サイドバー（サイドバーは開閉可）／スマホ＝左上ボタンで開くドロワー -->
   <div id="nav-backdrop" class="nav-backdrop" hidden></div>
-  <aside id="side-nav" class="side-nav" aria-label="タブとスレッド一覧" hidden>
-    <nav class="side-rail" aria-label="タブ">
-      <button type="button" data-tab="office"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-apartment"/></svg><span class="rail-label">オフィス</span></button>
-      <button type="button" data-tab="projects"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-folder"/></svg><span class="rail-label">プロジェクト</span></button>
-      <button type="button" data-tab="chat"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-forum"/></svg><span class="rail-label">メインチャット</span></button>
-      <button type="button" data-tab="sns"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-newspaper"/></svg><span class="rail-label">社内SNS</span><span id="rail-sns-badge" class="tab-badge rail-badge" hidden>0</span></button>
-      <button type="button" data-tab="meetings"><svg class="icon rail-icon" aria-hidden="true"><use href="#icon-groups"/></svg><span class="rail-label">会議</span></button>
-    </nav>
+  <aside id="side-nav" class="side-nav" aria-label="オフィスメニュー" hidden>
     <div class="side-panel">
-      <div class="side-panel-head">
-        <h2 id="side-title" class="side-title">スレッド</h2>
-        <button id="nav-close" class="btn btn-ghost icon-btn side-close" type="button" aria-label="スレッド一覧を閉じる" title="閉じる"><svg class="icon" aria-hidden="true"><use href="#icon-left_panel_close"/></svg></button>
+      <div class="side-panel-head"><h2 class="side-title">オフィスメニュー</h2>
+        <button id="nav-close" class="btn btn-ghost icon-btn side-close" type="button" aria-label="メニューを閉じる"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
       </div>
-      <div id="side-actions" class="side-actions"></div>
-      <label class="side-search">
-        <svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg>
-        <span class="visually-hidden">スレッドを検索</span>
-        <input id="side-search" type="search" placeholder="スレッドを検索" autocomplete="off">
-      </label>
-      <div id="side-tree" class="side-tree"></div>
+      <nav class="side-tree" aria-label="オフィス">
+        <button class="side-action" type="button" data-office-page="home">ホーム</button>
+        <details class="project-tree" open><summary>プロジェクト</summary><div id="project-nav"></div></details>
+        <button class="side-action" type="button" data-office-page="meetings">議事録</button>
+        <button class="side-action" type="button" data-office-panel="org">組織図</button>
+        <button class="side-action" type="button" data-office-panel="credits">クレジット</button>
+      </nav>
     </div>
   </aside>
 
@@ -119,16 +117,113 @@
     <p id="config-warning" class="banner banner-warn" hidden></p>
     <p id="data-error" class="banner banner-error" role="alert" hidden></p>
 
-    <nav class="tabs" aria-label="表示切替">
-      <button type="button" data-tab="office" class="active"><svg class="icon tab-icon" aria-hidden="true"><use href="#icon-apartment"/></svg>オフィス</button>
-      <button type="button" data-tab="projects"><svg class="icon tab-icon" aria-hidden="true"><use href="#icon-folder"/></svg>プロジェクト</button>
-      <button type="button" data-tab="chat"><svg class="icon tab-icon" aria-hidden="true"><use href="#icon-forum"/></svg>メインチャット</button>
-      <button type="button" data-tab="sns"><svg class="icon tab-icon" aria-hidden="true"><use href="#icon-newspaper"/></svg>社内SNS<span id="sns-badge" class="tab-badge" hidden>0</span></button>
-      <button type="button" data-tab="meetings"><svg class="icon tab-icon" aria-hidden="true"><use href="#icon-groups"/></svg>会議</button>
-    </nav>
+    <div class="office-layout">
+    <div class="office-content">
+    <button id="office-back" type="button" class="btn office-back" hidden>‹ ホーム</button>
+    <div id="view-projects" hidden>
+      <section class="panel" aria-labelledby="projects-title">
+        <div class="panel-head">
+          <h2 id="projects-title">プロジェクト</h2>
+          <span class="muted small">目標に対して今どこか・誰が何を担当・どこで止まっているか</span>
+        </div>
+        <div id="project-list" class="project-list"></div>
+      </section>
+    </div>
 
-    <div id="view-office">
-    <section class="panel" aria-labelledby="org-title">
+    <div id="view-home">
+      <section class="panel boss-panel" aria-labelledby="boss-title">
+        <div class="panel-head">
+          <h2 id="boss-title">社長から投稿</h2>
+        </div>
+        <div id="sns-mentions" class="mention-bar" role="group" aria-label="メンションするメンバー"></div>
+        <div class="sns-compose boss-compose">
+          <p id="reply-context" class="muted small reply-context" hidden></p>
+          <textarea id="sns-input" rows="3" aria-label="投稿本文" placeholder="例：@うらら この案で進めてください"></textarea>
+          <div id="sns-files" class="att-pending-list" hidden></div>
+          <div class="sns-compose-row">
+            <span class="compose-actions">
+              <input id="sns-file" type="file" multiple hidden>
+              <button type="button" class="mic-btn icon-btn" data-voice-target="sns-input" aria-label="音声入力" title="音声入力"><svg class="icon" aria-hidden="true"><use href="#icon-mic"/></svg></button>
+              <button id="sns-attach" type="button" class="attach-btn" aria-label="ファイルを添付"><svg class="icon" aria-hidden="true"><use href="#icon-attach_file"/></svg>添付</button>
+              <button id="sns-send" type="button">投稿する</button>
+            </span>
+          </div>
+          <p id="sns-error" class="banner banner-error" role="alert" hidden></p>
+        </div>
+
+        <div id="pending-box" class="pending-box" tabindex="-1">
+          <h3 class="pending-head">要確認 <span id="pending-count" class="pending-count">0件</span></h3>
+          <ol id="pending-list" class="timeline sns thread-list pending-list"></ol>
+          <p class="muted small pending-note">判断依頼は社長の返信で、ブロック・待ちは後続の進捗で解消します。</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="timeline-title">
+        <div class="panel-head">
+          <h2 id="timeline-title">共有案件</h2>
+          <span class="muted small">新しい順</span>
+        </div>
+        <div id="tl-filters" class="tl-filters" role="group" aria-label="タイムラインの絞り込み">
+          <button type="button" data-filter="all" class="active">全て</button>
+          <button type="button" data-filter="meeting">会議</button>
+          <button type="button" data-filter="handoff">受け渡し</button>
+          <button type="button" data-filter="request">依頼・相談</button>
+          <button type="button" data-filter="work">成果物</button>
+          <button type="button" data-filter="attach">添付あり</button>
+        </div>
+        <ol id="timeline" class="timeline sns"></ol>
+        <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
+      </section>
+    </div>
+
+
+    <div id="view-meetings" hidden>
+      <section class="panel" aria-labelledby="meetings-title">
+        <div class="panel-head">
+          <h2 id="meetings-title">議事録</h2>
+          <span class="muted small">新しい順</span>
+        </div>
+        <ol id="meeting-list" class="timeline sns"></ol>
+        <p id="meetings-empty" class="muted empty">まだ議事録はありません。朝会（火〜金）・週次会議（月曜）の終了後に、実が議事録スレッドを作成します。</p>
+      </section>
+    </div>
+    <div id="view-schedule" hidden>
+      <section class="panel cal-panel" aria-labelledby="cal-title">
+        <div class="cal-toolbar">
+          <div class="cal-nav">
+            <button id="cal-prev" class="btn btn-ghost icon-btn cal-nav-btn" type="button" aria-label="前へ" title="前へ"><svg class="icon" aria-hidden="true"><use href="#icon-chevron_left"/></svg></button>
+            <button id="cal-today" class="btn cal-today" type="button">今日</button>
+            <button id="cal-next" class="btn btn-ghost icon-btn cal-nav-btn" type="button" aria-label="次へ" title="次へ"><svg class="icon" aria-hidden="true"><use href="#icon-chevron_right"/></svg></button>
+            <h2 id="cal-title" class="cal-title" aria-live="polite">スケジュール</h2>
+          </div>
+          <div id="cal-view-switch" class="cal-view-switch" role="group" aria-label="表示の切替">
+            <button type="button" data-view="month" aria-pressed="true">月</button>
+            <button type="button" data-view="week" aria-pressed="false">週</button>
+          </div>
+        </div>
+        <div id="cal-legend" class="cal-legend" role="group" aria-label="種別（押すと表示／非表示）">
+          <button type="button" data-kind="meeting" class="cal-k-meeting" aria-pressed="true"><span class="cal-swatch" aria-hidden="true"></span>会議</button>
+          <button type="button" data-kind="publish" class="cal-k-publish" aria-pressed="true"><span class="cal-swatch" aria-hidden="true"></span>投稿・公開</button>
+          <button type="button" data-kind="slot" class="cal-k-slot" aria-pressed="true"><span class="cal-swatch" aria-hidden="true"></span>投稿枠</button>
+        </div>
+        <div id="cal-grid-wrap" class="cal-grid-wrap"></div>
+        <p class="cal-foot muted small">時刻はすべて日本時間（JST）。定例会議は 2026-12-14 から（時刻は目安）。定例投稿枠は確定した予約ではなく、ストック・承認状況で変わります。</p>
+      </section>
+      <section id="cal-day" class="panel cal-day" aria-labelledby="cal-day-title">
+        <div class="panel-head"><h2 id="cal-day-title">選択した日の予定</h2></div>
+        <ol id="cal-day-list" class="cal-day-list"></ol>
+        <p id="cal-day-empty" class="muted empty" hidden>この日の予定はありません。</p>
+        <h3 class="cal-rec-head">記録（会議・タスク開始／完了）</h3>
+        <ol id="cal-rec-list" class="cal-day-list"></ol>
+        <p id="cal-rec-empty" class="muted empty" hidden>この日の記録はありません。</p>
+        <p class="cal-foot muted small">記録は画面が取得している直近300件の投稿の範囲だけです。それより古い日は記録が欠けることがあります。タスクの期限データは未整備のため表示していません。</p>
+      </section>
+    </div>
+    </div>
+    <aside id="office-aux" aria-label="オフィス情報">
+      <button id="aux-back" class="btn office-back" type="button" hidden>閉じる</button>
+      <section id="aux-week" class="panel"><h2>今日から7日間</h2><div id="week-summary"></div></section>
+    <section id="aux-org" class="panel" aria-labelledby="org-title" hidden>
       <div class="panel-head">
         <h2 id="org-title">組織図</h2>
         <ul class="legend" aria-label="状態の凡例">
@@ -169,7 +264,7 @@
     </section>
 
     <div class="layout">
-      <section class="panel" aria-labelledby="credits-title">
+      <section id="aux-credits" class="panel" aria-labelledby="credits-title" hidden>
         <div class="panel-head">
           <h2 id="credits-title">クレジット</h2>
           <span id="credits-updated" class="muted small"></span>
@@ -178,113 +273,20 @@
         <p id="credits-costs" class="muted small"></p>
       </section>
     </div>
-    </div>
-
-    <div id="view-projects" hidden>
-      <section class="panel" aria-labelledby="projects-title">
-        <div class="panel-head">
-          <h2 id="projects-title">プロジェクト</h2>
-          <span class="muted small">目標に対して今どこか・誰が何を担当・どこで止まっているか</span>
-        </div>
-        <div id="project-list" class="project-list"></div>
-      </section>
-    </div>
-
-    <div id="view-sns" hidden>
-      <section class="panel boss-panel" aria-labelledby="boss-title">
-        <div id="sns-mentions" class="mention-bar" role="group" aria-label="メンションするメンバー"></div>
-        <div class="panel-head">
-          <h2 id="boss-title">社長から投稿</h2>
-          <span class="muted small">れつ（社長）として投稿します</span>
-        </div>
-        <div class="sns-compose boss-compose">
-          <p id="reply-context" class="muted small reply-context" hidden></p>
-          <textarea id="sns-input" rows="3" placeholder="例：@うらら この案で進めてください／@律 これお願いします（上のメンバー一覧から宛先を追加できます）"></textarea>
-          <div id="sns-files" class="att-pending-list" hidden></div>
-          <div class="sns-compose-row">
-            <span class="muted small">返信・添付もここから送れます</span>
-            <span class="compose-actions">
-              <input id="sns-file" type="file" multiple hidden>
-              <button type="button" class="mic-btn icon-btn" data-voice-target="sns-input" aria-label="音声入力" title="音声入力"><svg class="icon" aria-hidden="true"><use href="#icon-mic"/></svg></button>
-              <button id="sns-attach" type="button" class="attach-btn" aria-label="ファイルを添付"><svg class="icon" aria-hidden="true"><use href="#icon-attach_file"/></svg>添付</button>
-              <button id="sns-send" type="button">投稿する</button>
-            </span>
-          </div>
-          <p id="sns-error" class="banner banner-error" role="alert" hidden></p>
-        </div>
-
-        <div id="pending-box" class="pending-box" hidden>
-          <h3 class="pending-head">判断待ち <span id="pending-count" class="pending-count">0件</span></h3>
-          <ol id="pending-list" class="timeline sns thread-list pending-list"></ol>
-          <p class="muted small pending-note">れつが返信すると、ここから外れます。</p>
-        </div>
-      </section>
-
-      <section class="panel" aria-labelledby="timeline-title">
-        <div class="panel-head">
-          <h2 id="timeline-title">社内SNS</h2>
-          <span class="muted small">新しい順</span>
-        </div>
-        <div id="tl-filters" class="tl-filters" role="group" aria-label="タイムラインの絞り込み">
-          <button type="button" data-filter="all" class="active">全て</button>
-          <button type="button" data-filter="meeting">会議</button>
-          <button type="button" data-filter="handoff">受け渡し</button>
-          <button type="button" data-filter="request">依頼・相談</button>
-          <button type="button" data-filter="work">成果物</button>
-          <button type="button" data-filter="attach">添付あり</button>
-        </div>
-        <ol id="timeline" class="timeline sns"></ol>
-        <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
-        <p class="muted small sns-note">社員は作業の開始・受け渡し・完了・相談（@うらら宛）のたびに投稿します。社長の投稿には、担当から「承知しました」の返信が付きます。社長あての報告・相談もここに流れます。</p>
-      </section>
-    </div>
-
-
-    <div id="view-chat" hidden>
-      <section class="panel chat-panel" aria-labelledby="chat-title">
-        <div class="chat-layout">
-          <aside class="chat-side" aria-label="スレッド">
-            <button id="chat-new" type="button" class="chat-new-btn"><svg class="icon" aria-hidden="true"><use href="#icon-add"/></svg>新しい相談</button>
-            <nav id="chat-threads" class="chat-threads" aria-label="相談一覧"></nav>
-          </aside>
-          <div class="chat-main">
-            <header class="chat-header">
-              <span id="chat-partner-icon" class="chat-partner-icon" aria-hidden="true">結</span>
-              <div class="chat-partner-copy">
-                <label class="visually-hidden" for="chat-recipient">話す相手</label>
-                <select id="chat-recipient">
-                  <option value="yui">結（案の相談）</option>
-                  <option value="takumi">匠（DM）</option>
-                </select>
-                <strong id="chat-title">新しい相談</strong>
-              </div>
-            </header>
-            <section id="chat-messages" class="chat-messages" aria-label="会話"></section>
-            <form id="chat-composer" class="chat-composer">
-              <div class="chat-input-row">
-                <textarea id="chat-input" rows="2" maxlength="4000" placeholder="結と案を相談・整理する"></textarea>
-                <button type="button" class="mic-btn icon-btn" data-voice-target="chat-input" aria-label="音声入力" title="音声入力"><svg class="icon" aria-hidden="true"><use href="#icon-mic"/></svg></button>
-                <button id="chat-send" class="icon-btn icon-btn--send" type="submit" aria-label="送信"><svg class="icon" aria-hidden="true"><use href="#icon-send"/></svg></button>
-              </div>
-              <p id="chat-error" class="banner banner-error" role="alert" hidden></p>
-            </form>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <div id="view-meetings" hidden>
-      <section class="panel" aria-labelledby="meetings-title">
-        <div class="panel-head">
-          <h2 id="meetings-title">会議（議事録）</h2>
-          <span class="muted small">新しい順</span>
-        </div>
-        <ol id="meeting-list" class="timeline sns"></ol>
-        <p id="meetings-empty" class="muted empty">まだ議事録はありません。朝会（平日）・週次会議（月曜）の終了後に、実が議事録スレッドを作成します。</p>
-      </section>
+    </aside>
     </div>
     <footer class="icon-credit muted small">アイコン：Material Symbols by Google（Apache License 2.0）</footer>
   </main>
+
+  <dialog id="search-dialog" class="office-dialog" aria-labelledby="search-title">
+    <div class="panel-head"><h2 id="search-title">検索</h2><form method="dialog"><button class="btn">閉じる</button></form></div>
+    <input id="office-query" type="search" aria-label="共有案件・議事録・プロジェクトを検索" placeholder="共有案件・議事録・プロジェクトを検索" autofocus>
+    <div id="search-results" class="search-results"></div>
+  </dialog>
+  <dialog id="thread-dialog" class="office-dialog" aria-labelledby="thread-title">
+    <div class="panel-head"><h2 id="thread-title">案件詳細</h2><form method="dialog"><button class="btn">戻る</button></form></div>
+    <ol id="thread-detail" class="timeline sns"></ol>
+  </dialog>
 
   <div id="detail-overlay" class="modal-overlay" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="detail-name">
