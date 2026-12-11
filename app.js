@@ -959,7 +959,7 @@ function renderEventItem(ev, isNew, opts = {}) {
  * 返信は parent_id=起点ID。割当・進捗・成果も同じスレッドに戻る。
  */
 const CHAT_PARTNERS = {
-  yui: { name: '結', label: '結（全体の相談）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui.webp' },
+  yui: { name: '結', label: '結（案の相談）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui.webp' },
   takumi: { name: '匠', label: '匠（DM）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
 };
 function markedRootOf(ev, byKey) {
@@ -1065,10 +1065,10 @@ function renderChat() {
   const title = $('#chat-title');
   if (title) title.textContent = current
     ? parseEvent(current.root).body.replace(/\s+/g, ' ').slice(0, 42)
-    : (recipient === 'yui' ? '全体の相談' : '匠へのDM');
+    : (recipient === 'yui' ? '案の相談' : '匠へのDM');
   const input = $('#chat-input');
   if (input) input.placeholder = recipient === 'yui'
-    ? '全体のことを結に聞く・相談する（進めたいときは「じゃあ進めて」）'
+    ? '結と案を相談・整理する（進めたいときは「じゃあ進めて」）'
     : '匠にメッセージを送る';
   nav.replaceChildren(...threads.map((t) => {
     const btn = document.createElement('button');
@@ -1102,11 +1102,11 @@ function renderChat() {
     empty.className = 'chat-empty';
     const h = document.createElement('p');
     h.className = 'chat-empty-title';
-    h.textContent = recipient === 'yui' ? '全体のことを結に聞く' : '匠へのDM';
+    h.textContent = recipient === 'yui' ? '結と案を相談する' : '匠へのDM';
     const hint = document.createElement('p');
     hint.className = 'muted';
     hint.textContent = recipient === 'yui'
-      ? '全体の状況や方針を聞けます。案を一緒に整理して、担当に頼みたいときは「じゃあ進めて」と送ってください。承認するまで担当は動きません。'
+      ? '結（編集・統括）と案を一緒に整理できます。担当に頼みたいときは「じゃあ進めて」と送ってください。承認するまで担当は動きません。社長への報告・確認の窓口はうららです。'
       : '相談や依頼を送ると、匠本人の返信がこのスレッドに戻ります。共有SNSには出ません。';
     empty.append(h, hint);
     box.replaceChildren(empty);
