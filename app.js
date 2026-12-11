@@ -8,7 +8,7 @@ const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_X5vgbL_gbAT8Vg1RBMdk6Q_SWp8CXLw
 
 const EMPLOYEES_TABLE = 'company_employees';
 const EVENTS_TABLE = 'company_events';
-const EVENTS_LIMIT = 100; // タイムラインに保持する最大件数
+const EVENTS_LIMIT = 300; // タイムラインに保持する最大件数
 
 /*
  * テーブルの列名マッピング。
@@ -103,6 +103,8 @@ const state = {
   firstLoadDone: false,
   timelineFilter: 'all',
   currentTab: 'office',
+  chatSelected: null,      // 相談・DMタブで選択中のスレッド起点ID
+  chatRecipient: 'yui',    // 新規スレッドの相手（yui=相談 / takumi=DM）
 };
 
 /* ---------- ユーティリティ ---------- */
@@ -704,6 +706,14 @@ function parseEvent(ev) {
   let text = raw === undefined ? '' : (typeof raw === 'object' ? JSON.stringify(raw) : String(raw));
   let room = false;
   let decision = false;
+  let channel = null; // 'consult' | 'dm'（相談・DMスレッドの起点マーカー）
+  let recipient = null;
+  const cm = text.replace(/^\s+/, '').match(/^【(相談|DM):([a-z]+)】\s*/);
+  if (cm) {
+    channel = cm[1] === '相談' ? 'consult' : 'dm';
+    recipient = cm[2];
+    text = text.replace(/^\s+/, '').slice(cm[0].length);
+  }
   for (let guard = 0; guard < 4; guard++) {
     const t = text.replace(/^\s+/, '');
     const d = DECISION_MARKERS.find((mk) => t.startsWith(mk));
@@ -730,7 +740,7 @@ function parseEvent(ev) {
     tag = mm[1];
     text = text.replace(/^【[^】]{1,12}】\s*/, '');
   }
-  const result = { room, decision, tag, body: text, attachments };
+  const result = { room, decision, channel, recipient, tag, body: text, attachments };
   if (ev && typeof ev === 'object') parsedCache.set(ev, result);
   return result;
 }
@@ -930,9 +940,197 @@ function renderEventItem(ev, isNew, opts = {}) {
   return li;
 }
 
+
+/* ---------- 相談・DMタブ（用件別スレッド） ----------
+ * 起点投稿のマーカーで判定する（列追加なし）:
+ *   【相談:yui】… 結との相談。承認（じゃあ進めて）まで担当は起動しない
+ *   【DM:takumi】… 匠へのDM。共有SNSには表示しない（表示分離）
+ * 返信は parent_id=起点ID。割当・進捗・成果も同じスレッドに戻る。
+ */
+const CHAT_PARTNERS = {
+  yui: { name: '結', label: '結（相談）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui.webp' },
+  takumi: { name: '匠', label: '匠（DM）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
+};
+function chatRootOf(ev, byKey) {
+  let cur = ev;
+  const seen = new Set();
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    if (parseEvent(cur).channel) return cur;
+    const pid = pick(cur, EVENT_FIELDS.parent);
+    if (pid === undefined || pid === null) return null;
+    cur = byKey.get(String(pid)) || null;
+  }
+  return null;
+}
+function buildChatThreads() {
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+  const threads = new Map();
+  for (const ev of state.events) {
+    const root = chatRootOf(ev, byKey);
+    if (!root) continue;
+    const rk = eventKey(root);
+    if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [] });
+    threads.get(rk).members.push(ev);
+  }
+  const list = [...threads.values()];
+  for (const t of list) {
+    t.members.sort((a, b) => eventTime(a) - eventTime(b) || Number(eventKey(a)) - Number(eventKey(b)));
+    t.lastAt = t.members.reduce((m, e) => Math.max(m, eventTime(e)), 0);
+    t.recipient = parseEvent(t.root).recipient || 'yui';
+    t.channel = parseEvent(t.root).channel;
+  }
+  list.sort((a, b) => b.lastAt - a.lastAt);
+  return list;
+}
+function isChatEvent(ev) {
+  const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
+  return !!chatRootOf(ev, byKey);
+}
+const CHAT_STATUS = { start: '割当', progress: '進捗', done: '成果', blocked: '要確認' };
+function renderChat() {
+  const nav = $('#chat-threads');
+  if (!nav) return;
+  const threads = buildChatThreads();
+  const current = threads.find((t) => t.key === state.chatSelected) || null;
+  const recipient = current ? current.recipient : state.chatRecipient;
+  const partner = CHAT_PARTNERS[recipient] || CHAT_PARTNERS.yui;
+  const sel = $('#chat-recipient');
+  if (sel) sel.value = recipient;
+  const icon = $('#chat-partner-icon');
+  if (icon) {
+    icon.replaceChildren();
+    const img = document.createElement('img');
+    img.src = partner.avatar; img.alt = ''; img.width = 40; img.height = 40;
+    img.onerror = () => { icon.textContent = partner.name.slice(0, 1); };
+    icon.appendChild(img);
+  }
+  const title = $('#chat-title');
+  if (title) title.textContent = current
+    ? parseEvent(current.root).body.replace(/\s+/g, ' ').slice(0, 42)
+    : (recipient === 'yui' ? '新しい相談' : '匠へのDM');
+  const input = $('#chat-input');
+  if (input) input.placeholder = recipient === 'yui'
+    ? '結に相談する（進めたいときは「じゃあ進めて」）'
+    : '匠にメッセージを送る';
+  nav.replaceChildren(...threads.map((t) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chat-thread-btn';
+    btn.setAttribute('aria-current', String(t.key === state.chatSelected));
+    const p = CHAT_PARTNERS[t.recipient] || CHAT_PARTNERS.yui;
+    const ic = document.createElement('span');
+    ic.className = 'chat-thread-icon';
+    const img = document.createElement('img');
+    img.src = p.avatar; img.alt = ''; img.width = 28; img.height = 28;
+    img.onerror = () => { ic.textContent = p.name.slice(0, 1); };
+    ic.appendChild(img);
+    const subj = document.createElement('span');
+    subj.className = 'chat-thread-subject';
+    subj.textContent = parseEvent(t.root).body.replace(/\s+/g, ' ');
+    const badge = document.createElement('span');
+    badge.className = 'chat-thread-badge';
+    badge.textContent = t.channel === 'dm' ? 'DM' : '相談';
+    btn.append(ic, subj, badge);
+    btn.title = `${p.name} · ${subj.textContent}`;
+    btn.addEventListener('click', () => { state.chatSelected = t.key; renderChat(); });
+    return btn;
+  }));
+  const box = $('#chat-messages');
+  if (!box) return;
+  if (!current) {
+    const empty = document.createElement('div');
+    empty.className = 'chat-empty';
+    const h = document.createElement('p');
+    h.className = 'chat-empty-title';
+    h.textContent = recipient === 'yui' ? '結に相談する' : '匠へのDM';
+    const hint = document.createElement('p');
+    hint.className = 'muted';
+    hint.textContent = recipient === 'yui'
+      ? '案を一緒に整理できます。担当に頼みたいときは「じゃあ進めて」と送ってください。承認するまで担当は動きません。'
+      : '相談や依頼を送ると、匠本人の返信がこのスレッドに戻ります。共有SNSには出ません。';
+    empty.append(h, hint);
+    box.replaceChildren(empty);
+    return;
+  }
+  box.replaceChildren(...current.members.map((ev) => {
+    const article = document.createElement('article');
+    article.className = 'chat-msg';
+    const actorRaw = pick(ev, EVENT_FIELDS.actor);
+    const person = findPerson(actorRaw);
+    article.dataset.author = person ? person.slug : String(actorRaw || '');
+    const head = document.createElement('div');
+    head.className = 'chat-msg-head';
+    const author = document.createElement('strong');
+    author.textContent = person ? person.name : String(actorRaw || 'システム');
+    head.appendChild(author);
+    const type = norm(pick(ev, EVENT_FIELDS.type));
+    if (CHAT_STATUS[type]) {
+      const b = document.createElement('span');
+      b.className = 'chat-status-badge';
+      b.textContent = CHAT_STATUS[type];
+      head.appendChild(b);
+    }
+    const time = document.createElement('time');
+    time.textContent = formatTime(pick(ev, EVENT_FIELDS.time));
+    head.appendChild(time);
+    const body = document.createElement('p');
+    body.className = 'chat-msg-body';
+    appendRichText(body, parseEvent(ev).body);
+    article.append(head, body);
+    const atts = parseEvent(ev).attachments;
+    if (atts.length) article.appendChild(renderAttachments(atts));
+    return article;
+  }));
+  box.scrollTop = box.scrollHeight;
+}
+async function submitChat() {
+  const input = $('#chat-input');
+  const btn = $('#chat-send');
+  const err = $('#chat-error');
+  if (!input || !btn || btn.disabled) return;
+  const text = input.value.trim();
+  if (!text) return;
+  btn.disabled = true;
+  if (err) err.hidden = true;
+  try {
+    let payload;
+    if (state.chatSelected) {
+      payload = { employee_id: 'retsu', kind: 'message', text, parent_id: Number(state.chatSelected) };
+    } else {
+      const marker = state.chatRecipient === 'yui' ? '【相談:yui】' : `【DM:${state.chatRecipient}】`;
+      payload = { employee_id: 'retsu', kind: 'message', text: `${marker}\n${text}` };
+    }
+    const { data, error } = await sb.from(EVENTS_TABLE).insert(payload).select('id').single();
+    if (error) throw error;
+    input.value = '';
+    if (!state.chatSelected && data && data.id) state.chatSelected = String(data.id);
+    await loadAll();
+  } catch (e) {
+    if (err) { err.textContent = '送信できませんでした。時間をおいてもう一度お試しください。'; err.hidden = false; }
+    console.warn('[chat]', e && e.message);
+  } finally {
+    btn.disabled = false;
+    input.focus();
+  }
+}
+function setupChat() {
+  const form = $('#chat-composer');
+  if (!form) return;
+  form.addEventListener('submit', (ev) => { ev.preventDefault(); submitChat(); });
+  const sel = $('#chat-recipient');
+  if (sel) sel.addEventListener('change', () => {
+    state.chatRecipient = sel.value;
+    state.chatSelected = null;
+    renderChat();
+  });
+  const newBtn = $('#chat-new');
+  if (newBtn) newBtn.addEventListener('click', () => { state.chatSelected = null; renderChat(); });
+}
+
 function renderTimeline(newKeys = new Set()) {
   const ol = $('#timeline');
-  const visible = state.events.filter(eventMatchesFilter);
+  const visible = state.events.filter((ev) => !isChatEvent(ev) && eventMatchesFilter(ev));
   const keys = new Set(visible.map((ev) => eventKey(ev)));
   const repliesOf = new Map();
   const tops = [];
@@ -958,6 +1156,7 @@ function renderTimeline(newKeys = new Set()) {
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
   renderMeetings();
   renderPending(newKeys);
+  renderChat();
 }
 
 /* ---------- 判断待ち（社内SNSタブ上部・入力窓の下） ---------- */
@@ -981,6 +1180,7 @@ function buildDecisionThreads() {
   };
   const threads = new Map(); // rootKey -> { root, members[] }
   for (const ev of state.events) {
+    if (isChatEvent(ev)) continue;
     let root = null;
     let cur = ev;
     const seen = new Set();
@@ -1588,6 +1788,7 @@ async function main() {
   setupTabs();
   setupCompose();
   setupMentions();
+  setupChat();
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');

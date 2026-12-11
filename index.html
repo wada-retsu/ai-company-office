@@ -64,6 +64,7 @@
       <button type="button" data-tab="office" class="active">オフィス</button>
       <button type="button" data-tab="sns">社内SNS<span id="sns-badge" class="tab-badge" hidden>0</span></button>
       <button type="button" data-tab="meetings">会議</button>
+      <button type="button" data-tab="chat">相談・DM</button>
     </nav>
 
     <div id="view-office">
@@ -186,6 +187,39 @@
         <ol id="timeline" class="timeline sns"></ol>
         <p id="timeline-empty" class="muted empty" hidden>まだイベントはありません。</p>
         <p class="muted small sns-note">社員は作業の開始・受け渡し・完了・相談（@うらら宛）のたびに投稿します。社長の投稿には、担当から「承知しました」の返信が付きます。社長あての報告・相談もここに流れます。</p>
+      </section>
+    </div>
+
+
+    <div id="view-chat" hidden>
+      <section class="panel chat-panel" aria-labelledby="chat-title">
+        <div class="chat-layout">
+          <aside class="chat-side" aria-label="スレッド">
+            <button id="chat-new" type="button" class="chat-new-btn"><span aria-hidden="true">＋</span> 新しい相談</button>
+            <nav id="chat-threads" class="chat-threads" aria-label="相談一覧"></nav>
+          </aside>
+          <div class="chat-main">
+            <header class="chat-header">
+              <span id="chat-partner-icon" class="chat-partner-icon" aria-hidden="true">結</span>
+              <div class="chat-partner-copy">
+                <label class="visually-hidden" for="chat-recipient">話す相手</label>
+                <select id="chat-recipient">
+                  <option value="yui">結（相談）</option>
+                  <option value="takumi">匠（DM）</option>
+                </select>
+                <strong id="chat-title">新しい相談</strong>
+              </div>
+            </header>
+            <section id="chat-messages" class="chat-messages" aria-label="会話"></section>
+            <form id="chat-composer" class="chat-composer">
+              <div class="chat-input-row">
+                <textarea id="chat-input" rows="2" maxlength="4000" placeholder="結に相談する"></textarea>
+                <button id="chat-send" type="submit" aria-label="送信"><span aria-hidden="true">↑</span></button>
+              </div>
+              <p id="chat-error" class="banner banner-error" role="alert" hidden></p>
+            </form>
+          </div>
+        </div>
       </section>
     </div>
 
