@@ -47,12 +47,13 @@ const ROSTER = [
   { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', engine: 'GPT',         personality: '親しみやすく面倒見がいい。全体の予定と抜け漏れに目が届く', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/06-minori.png' },
   { slug: 'minju',  name: 'ミンジュ', role: '国内トレンド＆SNS担当', mbti: 'ENTP', engine: 'GPT', personality: 'テンポがよく、新しいもの好き。国内のSNSの空気を読むのが早く、思いついたらすぐ試したがる', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/07-minju.png' },
   { slug: 'diego',  name: 'ディエゴ', role: '動画編集者', mbti: 'ESTP', engine: 'GPT', personality: '明るくて手が早い。まず作って見せて、直しながら良くするタイプ。テンポと勢いを大切にする', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/08-diego.png' },
+  // 既存社員の番号を維持するため、名簿には末尾で追加する。
+  { slug: 'yui', name: '結', role: '編集・統括', mbti: 'INTJ', engine: 'GPT', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui.webp' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
   { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
   { slug: 'urara', name: 'うらら', role: '秘書', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
-  { slug: 'yui', name: '結', role: '編集', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui.webp' },
 ];
 
 function engineKind(engine) {
@@ -156,7 +157,7 @@ function findPerson(value) {
   if (!v) return null;
   for (let i = 0; i < ROSTER.length; i++) {
     const p = ROSTER[i];
-    if (v === p.slug || v === norm(p.name) || v === String(i + 1) || v === String(i + 1).padStart(2, '0') ||
+    if (v === p.slug || v === norm(p.name) || p.aliases?.includes(v) || v === String(i + 1) || v === String(i + 1).padStart(2, '0') ||
         v === `${String(i + 1).padStart(2, '0')}-${p.slug}`) return { ...p, index: i };
   }
   for (const p of LEADERS) {
@@ -174,13 +175,17 @@ function findPerson(value) {
 
 /** DB行がどの名簿の社員か */
 function rosterForRow(row) {
+  if (norm(row.id) === 'yui') {
+    const index = ROSTER.findIndex((p) => p.slug === 'yui');
+    return { ...ROSTER[index], index };
+  }
   for (const cand of [...EMPLOYEE_FIELDS.key, ...EMPLOYEE_FIELDS.name]) {
     if (cand === 'id') continue;
     const val = row[cand];
     if (val === undefined || val === null) continue;
     const v = norm(val);
     const i = ROSTER.findIndex((p, idx) =>
-      v === p.slug || v === norm(p.name) || v === String(idx + 1) || v === String(idx + 1).padStart(2, '0') ||
+      v === p.slug || v === norm(p.name) || p.aliases?.includes(v) || v === String(idx + 1) || v === String(idx + 1).padStart(2, '0') ||
       v === `${String(idx + 1).padStart(2, '0')}-${p.slug}`);
     if (i >= 0) return { ...ROSTER[i], index: i };
   }
@@ -249,7 +254,7 @@ function buildEmployees() {
 
   for (const row of state.employeeRows.values()) {
     const person = rosterForRow(row);
-    // 社長・統括の行は組織図の固定表示に任せ、社員カードには出さない
+    // 社長・秘書の行は組織図の固定表示に任せる。
     if (!person && isLeaderRow(row)) continue;
     const merged = {
       status: knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))),
@@ -265,6 +270,15 @@ function buildEmployees() {
     const dbAvatar = pick(row, EMPLOYEE_FIELDS.avatar);
     const dbEngine = pick(row, EMPLOYEE_FIELDS.engine);
     const dbPersonality = pick(row, EMPLOYEE_FIELDS.personality);
+
+    if (person?.slug === 'yui') {
+      // 固定プロフィールで表示し、同じ社員を指す別行より正規 ID の状態を優先する。
+      if (!used.has(person.index) || norm(row.id) === 'yui') {
+        used.add(person.index);
+        Object.assign(list[person.index], merged, { personality: dbPersonality || '' });
+      }
+      continue;
+    }
 
     if (person && !used.has(person.index)) {
       used.add(person.index);
@@ -413,7 +427,7 @@ function renderEmployees(changedSlug) {
     return node;
   };
   const orgGroups = [
-    { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => engineKind(e.engine) !== 'claude') },
+    { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => engineKind(e.engine) !== 'claude').sort((a, b) => Number(b.slug === 'yui') - Number(a.slug === 'yui')) },
     { label: 'Claude Code', kind: 'claude', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
   ];
   org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
@@ -583,7 +597,7 @@ function renderCredits(rows, statusRows) {
 
   const cxW = sum('codex', weekStart);
   const cxM = sum('codex', monthStart);
-  const codexCard = creditsCard('ChatGPT・Codex（葉月・文・彩・実・ミンジュ・ディエゴ）', [
+  const codexCard = creditsCard('ChatGPT・Codex（結・葉月・文・彩・実・ミンジュ・ディエゴ）', [
     ['今週', `${fmtCompact.format(cxW.total)} トークン`],
     ['今月', `${fmtCompact.format(cxM.total)} トークン`],
     ['今月の出力', fmtCompact.format(cxM.output)],
