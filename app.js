@@ -775,6 +775,9 @@ function parseEvent(ev) {
     recipient = cm[2];
     text = text.replace(/^\s+/, '').slice(cm[0].length);
   }
+  const purposeMarker = /\n?\[(?:notice|record|周知|記録)\]/gi;
+  const informational = purposeMarker.test(text);
+  text = text.replace(purposeMarker, '');
   // task.py の機械マーカー（[task:NNN] 等。[ref:NNN] は再開時の紐付け用）は表示しない
   text = text.replace(/\n?\[(?:task|employee|dedupe|ref):[^\]]*\]/g, '').replace(/\s+$/, '');
   for (let guard = 0; guard < 4; guard++) {
@@ -803,7 +806,7 @@ function parseEvent(ev) {
     tag = mm[1];
     text = text.replace(/^【[^】]{1,12}】\s*/, '');
   }
-  const result = { room, decision, channel, recipient, tag, body: text, attachments };
+  const result = { room, decision, channel, recipient, tag, body: text, attachments, informational };
   if (ev && typeof ev === 'object') parsedCache.set(ev, result);
   return result;
 }
@@ -1284,7 +1287,7 @@ function buildSnsThreads() {
     if (chatRootOf(ev, byKey)) continue; // 相談・DMは表示分離
     const root = threadRootIn(ev, byKey);
     const rk = eventKey(root);
-    if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [] });
+    if (!threads.has(rk)) threads.set(rk, { key: rk, root, members: [], sns: true });
     threads.get(rk).members.push(ev);
   }
   const list = [...threads.values()];
@@ -1382,7 +1385,7 @@ function linkKeysOf(ev, asSuccessor) {
   }
   return keys;
 }
-/** 要確認になっているスレッドごとに、別スレッドの後続（開始・進捗・完了）を探す。Map<threadKey, {ev, thread, via}> */
+/** 要確認の後続と、進行中を閉じる明示的な完了を探す。 */
 let successorCache = null;
 let successorCacheKey = '';
 function computeBlockedSuccessors() {
@@ -1393,10 +1396,19 @@ function computeBlockedSuccessors() {
   for (const t of threads) for (const e of t.members) threadOf.set(e, t);
   // 後続候補：開始・進捗・完了のイベントをキーで引けるようにする
   const byLinkKey = new Map();
+  const doneByTarget = new Map();
   for (const t of threads) {
     for (const e of t.members) {
       const lk = lifeKind(e);
       if (lk !== 'start' && lk !== 'progress' && lk !== 'done') continue;
+      if (lk === 'done') {
+        const raw = String(pick(e, EVENT_FIELDS.message) ?? '');
+        for (const [, marker, id] of raw.matchAll(/\[(ref|task):(\d+)\]/g)) {
+          const key = `${marker}:${id}`;
+          if (!doneByTarget.has(key)) doneByTarget.set(key, []);
+          doneByTarget.get(key).push(e);
+        }
+      }
       for (const k of linkKeysOf(e, true)) {
         if (!byLinkKey.has(k)) byLinkKey.set(k, []);
         byLinkKey.get(k).push(e);
@@ -1405,7 +1417,24 @@ function computeBlockedSuccessors() {
   }
   const result = new Map();
   for (const t of threads) {
-    if (baseThreadStateLabel(t).label !== '要確認') continue;
+    const label = baseThreadStateLabel(t).label;
+    if (label === '進行中' && !snsPassiveState(t)) {
+      let best = null;
+      for (const member of t.members) {
+        const id = eventKey(member);
+        const keys = member === t.root ? [`ref:${id}`, `task:${id}`] : [`ref:${id}`];
+        for (const key of keys) {
+          for (const ev of doneByTarget.get(key) || []) {
+            if (threadOf.get(ev) === t || !eventAfter(ev, member) || !eventAfter(ev, t.root)) continue;
+            if (!best || eventAfter(ev, best.ev)) {
+              best = { ev, thread: threadOf.get(ev), via: key.replace(/^ref:/, 'ev:'), closesProgress: true };
+            }
+          }
+        }
+      }
+      if (best) result.set(t.key, best);
+    }
+    if (label !== '要確認') continue;
     const lastBlock = [...t.members].reverse().find((e) => ['blocked', 'wait'].includes(lifeKind(e)));
     if (!lastBlock) continue;
     const keys = linkKeysOf(lastBlock, false);
@@ -1427,8 +1456,26 @@ function computeBlockedSuccessors() {
   successorCacheKey = cacheKey;
   return result;
 }
+function eventAfter(a, b) {
+  return eventTime(a) > eventTime(b)
+    || (eventTime(a) === eventTime(b) && Number(eventKey(a)) > Number(eventKey(b)));
+}
+function snsPassiveState(t) {
+  if (pick(t.root, EVENT_FIELDS.parent) != null) return { label: '親未取得', cls: 'idle' };
+  const kind = norm(pick(t.root, EVENT_FIELDS.type));
+  if (parseEvent(t.root).informational || /^(?:task_)?(?:notice|record|report)$/.test(kind)) {
+    return { label: '記録', cls: 'idle' };
+  }
+  return null;
+}
 function threadStateLabel(t) {
   const base = baseThreadStateLabel(t);
+  if (t.sns && base.label === '進行中') {
+    const passive = snsPassiveState(t);
+    if (passive) return passive;
+    const done = computeBlockedSuccessors().get(t.key);
+    if (done?.closesProgress) return { label: '完了', cls: 'idle', successor: done };
+  }
   if (base.label !== '要確認') return base;
   const succ = computeBlockedSuccessors().get(t.key);
   if (!succ) return base;
@@ -1447,7 +1494,8 @@ function successorRow(succ) {
   const m = succ.via.match(/^(task|ev):(\d+)$/);
   const ref = m ? (m[1] === 'task' ? `タスク${m[2]}` : `#${m[2]}`) : '';
   li.append(iconSvg('play_arrow'), document.createTextNode(` 別スレッドで${word}${name ? `（${name}）` : ''}：${body.split('\n')[0]}`));
-  li.title = `同じ件として紐付け（${ref}）。この件の要確認は解消済み。\n${body}`;
+  const resolution = succ.closesProgress ? 'この件は完了。' : 'この件の要確認は解消済み。';
+  li.title = `同じ件として紐付け（${ref}）。${resolution}\n${body}`;
   li.dataset.successor = eventKey(succ.ev);
   return li;
 }
@@ -1473,7 +1521,8 @@ function baseThreadStateLabel(t) {
     if (t.members.some((e) => lifeKind(e) === 'done' && t.members.indexOf(e) > t.members.indexOf(lastLife))) return { label: '完了', cls: 'idle' };
     return { label: '要確認', cls: 'blocked' };
   }
-  if (kinds.includes('start')) return { label: '作業中', cls: 'working' };
+  if (t.sns && t.members.some((e) => lifeKind(e) === 'done')) return { label: '完了', cls: 'idle' };
+  if (kinds.includes('start') || (t.sns && t.members.some((e) => lifeKind(e) === 'start'))) return { label: '作業中', cls: 'working' };
   return { label: '進行中', cls: 'working' };
 }
 function lifecycleRow(ev) {
@@ -1558,7 +1607,7 @@ function renderThreadCard(t, newKeys) {
       list.appendChild(more);
     }
   });
-  if (st.successor) list.appendChild(successorRow(st.successor)); // 要確認が別スレッドの後続で解消された件
+  if (st.successor) list.appendChild(successorRow(st.successor)); // 別スレッドにある後続の根拠
   card.appendChild(list);
 
   const waitingEv = awaitingReply(t.members);
@@ -1978,6 +2027,7 @@ async function loadAll() {
     else events = retry.data;
   }
   if (events) {
+    successorCache = null;
     state.events = [...events].sort((a, b) => eventTime(b) - eventTime(a)).slice(0, EVENTS_LIMIT);
     state.eventIds = new Set(state.events.map(eventKey));
   }
@@ -2014,6 +2064,7 @@ function handleEmployeeChange(payload) {
 }
 
 function handleEventChange(payload) {
+  successorCache = null;
   if (payload.eventType === 'DELETE') {
     const key = payload.old && payload.old.id !== undefined ? String(payload.old.id) : null;
     if (!key) return;
@@ -3139,7 +3190,7 @@ function sideModelSns() {
       };
     }),
   }];
-  const order = ['要確認', '判断待ち', '作業中', '進行中', '完了'];
+  const order = ['要確認', '判断待ち', '作業中', '進行中', '完了', '記録', '親未取得'];
   const buckets = new Map(order.map((l) => [l, []]));
   const pinnedKeys = new Set(pending.map((t) => eventKey(t.root)));
   for (const t of buildSnsThreads()) {
