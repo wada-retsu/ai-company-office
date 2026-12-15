@@ -195,7 +195,7 @@ h1, h2, h3, p { margin: 0; }
   width: 100%; padding-top: 16px;
 }
 .org-group.chatgpt .org-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.org-group.claude .org-group-grid, .org-group.deepseek .org-group-grid { grid-template-columns: minmax(0, 1fr); }
+.org-group.claude .org-group-grid, .org-group.deepseek .org-group-grid, .org-group.gemini .org-group-grid { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 860px) {
   .org-members { grid-template-columns: 1fr; }
   .org-group.chatgpt .org-group-grid { grid-template-columns: minmax(0, 1fr); }

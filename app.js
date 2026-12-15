@@ -51,6 +51,7 @@ const ROSTER = [
   { slug: 'yui', name: '結', role: '編集・統括', mbti: 'INTJ', engine: 'GPT', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui-final-20261211.png' },
   { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'メインプログラマ', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/10-marina-final-20261211.png' },
   { slug: 'mei', name: 'メイ', role: '動画編集者', mbti: 'INFJ', engine: 'DeepSeek', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/11-mei-final-20261215.png' },
+  { slug: 'rena', name: 'レナ', role: '動画・長文解析担当', duties: '長尺動画の見どころ抽出、完成動画チェック、長文レビュー', engine: 'Gemini 4 Hydrogen（Antigravity CLI無料枠）', avatar: '' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
@@ -60,6 +61,7 @@ const LEADERS = [
 
 function engineKind(engine) {
   const s = String(engine || '').toLowerCase();
+  if (s.includes('gemini')) return 'gemini';
   if (s.includes('deepseek')) return 'deepseek';
   if (s.includes('muse')) return 'muse';
   if (s.includes('claude')) return 'claude';
@@ -67,12 +69,13 @@ function engineKind(engine) {
   return '';
 }
 const ENGINE_ICONS = {
+  gemini: 'icons/gemini.svg', // https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
   deepseek: 'icons/deepseek.png', // https://www.deepseek.com/favicon.ico
   chatgpt: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-chatgpt.svg',
   claude: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-claude.svg',
   muse: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-muse.png',
 };
-const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse', deepseek: 'DeepSeek' };
+const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse', deepseek: 'DeepSeek', gemini: 'Gemini' };
 function setEngineBadge(avatarEl, engine) {
   const kind = engineKind(engine);
   let badge = avatarEl.querySelector('.engine-badge');
@@ -447,8 +450,9 @@ function renderEmployees(changedSlug) {
     return node;
   };
   const orgGroups = [
-    { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => !['claude', 'deepseek'].includes(engineKind(e.engine))).sort((a, b) => Number(b.slug === 'yui') - Number(a.slug === 'yui')) },
+    { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => !['claude', 'deepseek', 'gemini'].includes(engineKind(e.engine))).sort((a, b) => Number(b.slug === 'yui') - Number(a.slug === 'yui')) },
     { label: 'Claude Code', kind: 'claude', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
+    { label: 'Gemini', kind: 'gemini', icon: ENGINE_ICONS.gemini, members: employees.filter((e) => engineKind(e.engine) === 'gemini') },
     { label: 'DeepSeek', kind: 'deepseek', icon: ENGINE_ICONS.deepseek, members: employees.filter((e) => engineKind(e.engine) === 'deepseek') },
   ];
   org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
@@ -641,6 +645,7 @@ function renderCredits(rows, statusRows) {
   ], '無料版・残り上限は未公表（期間限定）｜OpenCode · ' +
     (meiLatest || meiStart) + ' 時点'));
 
+  cards.push(creditsCard('Gemini（レナ）', [], '無料枠・週次クォータ（上限未公表）'));
   cards.push(creditsCard('Muse（うらら）', [], '使用量はアプリ側の表示のみのため、ここでは集計していません（「アプリで確認」）'));
   cards.push(creditsCard('ChatGPT Web（画像生成など）', [], '計測不可（APIで取得できないため）。目安は手動記録で管理'));
 
@@ -669,11 +674,11 @@ function openDetail(slug) {
   setAvatar(av, e.avatar, e.name);
   setEngineBadge(av, e.engine);
   $('#detail-name').textContent = e.name;
-  $('#detail-role').textContent = e.role;
+  $('#detail-role').textContent = e.duties ? e.role + '（' + e.duties + '）' : e.role;
   const mbtiEl = $('#detail-mbti');
   mbtiEl.textContent = e.mbti || '';
   mbtiEl.hidden = !e.mbti;
-  $('#detail-engine').textContent = ENGINE_NAMES[engineKind(e.engine)] || '';
+  $('#detail-engine').textContent = engineKind(e.engine) === 'gemini' ? e.engine : ENGINE_NAMES[engineKind(e.engine)] || '';
   const pill = $('#detail-status');
   pill.textContent = STATUS_LABELS[e.status] || e.status;
   const pers = $('#detail-personality');
