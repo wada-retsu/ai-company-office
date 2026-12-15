@@ -59,17 +59,19 @@ const LEADERS = [
 
 function engineKind(engine) {
   const s = String(engine || '').toLowerCase();
+  if (s.includes('deepseek')) return 'deepseek';
   if (s.includes('muse')) return 'muse';
   if (s.includes('claude')) return 'claude';
   if (s.includes('gpt') || s.includes('chatgpt') || s.includes('openai') || s.includes('codex')) return 'chatgpt';
   return '';
 }
 const ENGINE_ICONS = {
+  deepseek: 'icons/deepseek.png', // https://www.deepseek.com/favicon.ico
   chatgpt: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-chatgpt.svg',
   claude: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-claude.svg',
   muse: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-muse.png',
 };
-const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse' };
+const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse', deepseek: 'DeepSeek' };
 function setEngineBadge(avatarEl, engine) {
   const kind = engineKind(engine);
   let badge = avatarEl.querySelector('.engine-badge');
@@ -444,8 +446,9 @@ function renderEmployees(changedSlug) {
     return node;
   };
   const orgGroups = [
-    { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => engineKind(e.engine) !== 'claude').sort((a, b) => Number(b.slug === 'yui') - Number(a.slug === 'yui')) },
+    { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => !['claude', 'deepseek'].includes(engineKind(e.engine))).sort((a, b) => Number(b.slug === 'yui') - Number(a.slug === 'yui')) },
     { label: 'Claude Code', kind: 'claude', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
+    { label: 'DeepSeek', kind: 'deepseek', icon: ENGINE_ICONS.deepseek, members: employees.filter((e) => engineKind(e.engine) === 'deepseek') },
   ];
   org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
     const box = document.createElement('div');

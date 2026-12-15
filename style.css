@@ -195,7 +195,7 @@ h1, h2, h3, p { margin: 0; }
   width: 100%; padding-top: 16px;
 }
 .org-group.chatgpt .org-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.org-group.claude .org-group-grid { grid-template-columns: minmax(0, 1fr); }
+.org-group.claude .org-group-grid, .org-group.deepseek .org-group-grid { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 860px) {
   .org-members { grid-template-columns: 1fr; }
   .org-group.chatgpt .org-group-grid { grid-template-columns: minmax(0, 1fr); }
@@ -249,7 +249,7 @@ h1, h2, h3, p { margin: 0; }
   position: absolute; inset: 0; display: none; place-items: center;
   border-radius: 50%; font-weight: 700; font-size: 1.4em; color: var(--muted);
 }
-.avatar.no-img img { display: none; }
+.avatar.no-img img:not(.engine-badge) { display: none; }
 .avatar.no-img .avatar-fallback { display: grid; }
 .avatar-status {
   position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; border-radius: 50%;
