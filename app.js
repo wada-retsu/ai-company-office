@@ -1814,6 +1814,7 @@ function setRefreshBusy(busy) {
 }
 
 async function refreshOffice(source) {
+  if (source === 'manual' && state.officePage === 'metrics') void renderMetrics();
   if (!state.userId) return;
   if (activeRefresh) {
     if (source === 'reconnect') activeRefresh.reconnect = true;
@@ -1980,6 +1981,7 @@ function enterOffice(session) {
   $('#refresh-btn').hidden = false;
   showSideNav(true);
   showOfficePage('home');
+  showOfficePanel('org', true);
   renderEmployees(); // 名簿だけ先に表示
   renderTimeline();
   void refreshOffice('enter');
@@ -2142,6 +2144,15 @@ function buildPjThreads() {
   list.sort((a, b) => b.lastAt - a.lastAt);
   return list;
 }
+const projectBrief = {
+  ikimono: ['#409b75', '毎日投稿・5形式を検討', '投稿時刻とテスト方針を決める', 'れつ待ち'],
+  mbti: ['#a378db', '第7話まで28日間で48再生', '改善点を1つに絞って投稿する', '待ちなし'],
+  chokichoki: ['#e38745', '第1話公開・第2話予約済み', 'SNSの担当範囲を決める', '担当選択待ち'],
+  zawake: ['#de7395', '前作は見送り', '次の漫画の題材を選ぶ', '題材未定'],
+  'sns-note': ['#389ac3', '記事3案を試作済み', '会社員の実践記で進めるか決める', 'れつ待ち'],
+  office: ['#647de0', '完了の自動反映が稼働', '週1回の朝会を運用する', '待ちなし'],
+};
+
 function renderProjects() {
   const box = $('#project-list');
   if (!box) return;
@@ -2149,7 +2160,7 @@ function renderProjects() {
   const pjThreads = buildPjThreads();
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
 
-  const cards = PROJECTS.filter((proj) => proj.slug === state.project).map((proj) => {
+  const cards = PROJECTS.filter((proj) => !state.project || proj.slug === state.project).map((proj) => {
     const card = document.createElement('article');
     card.className = 'project-card';
     card.dataset.project = proj.slug;
@@ -2164,8 +2175,22 @@ function renderProjects() {
     const asof = document.createElement('span');
     asof.className = 'muted small';
     asof.textContent = `${proj.asOf}時点`;
-    head.append(name, chip, asof);
-    card.appendChild(head);
+    const [color, now, next, wait] = projectBrief[proj.slug];
+    card.style.setProperty('--mark', color);
+    head.append(name, chip);
+    const brief = document.createElement('strong');
+    brief.textContent = now;
+    const badge = document.createElement('span');
+    badge.className = wait === 'れつ待ち' ? 'decision' : 'muted small';
+    badge.textContent = wait;
+    const action = document.createElement('p');
+    action.textContent = '次 → ' + next;
+    const details = document.createElement('details');
+    details.open = !!box.querySelector('[data-project="' + proj.slug + '"] details[open]');
+    const summary = document.createElement('summary');
+    summary.append('詳細・話題　', asof);
+    details.append(summary);
+    card.append(head, brief, '　', badge, action, details);
 
     const dl = document.createElement('dl');
     dl.className = 'project-dl';
@@ -2200,19 +2225,19 @@ function renderProjects() {
     addRow('直近の動き', recent.length
       ? recent.map((e) => `${formatTime(pick(e, EVENT_FIELDS.time))} ${displayName(pick(e, EVENT_FIELDS.actor))}：${parseEvent(e).body.replace(/\s+/g, ' ').slice(0, 50)}`).join('\n')
       : '記録なし');
-    card.appendChild(dl);
+    details.appendChild(dl);
 
     // 話題スレッド
     const threads = pjThreads.filter((t) => t.slug === proj.slug);
     const thTitle = document.createElement('h4');
     thTitle.className = 'pj-threads-title';
     thTitle.textContent = `話題スレッド（${threads.length}件）`;
-    card.appendChild(thTitle);
+    details.appendChild(thTitle);
     if (!threads.length) {
       const none = document.createElement('p');
       none.className = 'muted small';
       none.textContent = 'プロジェクトの話題はまだありません。';
-      card.appendChild(none);
+      details.appendChild(none);
     }
     for (const t of threads) {
       const wrap = document.createElement('div');
@@ -2250,7 +2275,7 @@ function renderProjects() {
         const waitingEv = awaitingReply(t.members);
         if (waitingEv) wrap.appendChild(waitingIndicator(waitingEv, '結'));
       }
-      card.appendChild(wrap);
+      details.appendChild(wrap);
     }
     return card;
   });
@@ -2278,7 +2303,7 @@ function cssKey(k) { return window.CSS && CSS.escape ? CSS.escape(String(k)) : S
 
 
 const officeDesktop = matchMedia('(min-width: 900px)');
-const officePages = ['home', 'projects', 'meetings', 'schedule'];
+const officePages = ['home', 'projects', 'meetings', 'schedule', 'metrics'];
 
 function officeButton(label, action, className = 'side-action') {
   const button = document.createElement('button');
@@ -2292,12 +2317,18 @@ function officeButton(label, action, className = 'side-action') {
 function refreshOfficeNavigation() {
   const main = $('#office-view');
   main.dataset.page = state.officePage;
-  const fullPanel = !officeDesktop.matches && state.officePanel !== 'week';
+  const fullPanel = (state.orgLanding && state.officePanel === 'org') || (!officeDesktop.matches && state.officePanel !== 'week');
+  const active = state.officePanel === 'week' ? state.officePage : state.officePanel;
+  for (const button of document.querySelectorAll('.bottom-tabs button')) {
+    if (button.dataset.dest === active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
   for (const page of officePages) $('#view-' + page).hidden = page !== state.officePage;
   $('.office-content').hidden = fullPanel;
   $('#office-aux').hidden = state.officePanel === 'week' && state.officePage === 'schedule' && officeDesktop.matches;
   for (const panel of ['week', 'org', 'credits']) $('#aux-' + panel).hidden = panel !== state.officePanel;
   $('#aux-back').hidden = state.officePanel === 'week';
+  $('#aux-back').textContent = state.orgLanding ? '?????' : '???';
   const back = $('#office-back');
   back.hidden = state.officePage === 'home';
   back.textContent = state.officePage === 'meetings' && state.meetingBackToSchedule ? '‹ 予定' : '‹ ホーム';
@@ -2314,23 +2345,26 @@ function showOfficePage(page, fromSchedule = false) {
   const wasHome = state.officePage === 'home';
   const changed = page !== state.officePage;
   if (wasHome && changed) state.homeScroll = window.scrollY;
+  state.orgLanding = false;
   state.officePage = page;
   state.meetingBackToSchedule = fromSchedule;
   state.officePanel = 'week';
   refreshOfficeNavigation();
+  if (page === 'metrics') void renderMetrics();
   if (page === 'schedule') renderCalendar();
   if (changed || page === 'schedule') window.scrollTo(0, page === 'home' ? state.homeScroll || 0 : 0);
   setDrawer(false);
 }
 
-function showOfficePanel(panel) {
+function showOfficePanel(panel, landing = false) {
+  state.orgLanding = landing;
   const wasFull = !officeDesktop.matches && state.officePanel !== 'week';
   if (!officeDesktop.matches && !wasFull) state.panelScroll = window.scrollY;
   state.officePanel = panel;
   refreshOfficeNavigation();
   setDrawer(false);
-  if (!officeDesktop.matches) window.scrollTo(0, panel === 'week' ? state.panelScroll || 0 : 0);
-  if (panel !== 'week') $('#aux-back').focus({ preventScroll: true });
+  if (!officeDesktop.matches || panel === 'org') window.scrollTo(0, panel === 'week' ? state.panelScroll || 0 : 0);
+  if (!landing && panel !== 'week') $('#aux-back').focus({ preventScroll: true });
 }
 
 function renderWeekSummary() {
@@ -2453,13 +2487,22 @@ function showSideNav(signedIn) {
 }
 
 function setupOfficeNavigation() {
+  for (const button of document.querySelectorAll('.bottom-tabs button')) {
+    button.addEventListener('click', () => {
+      const dest = button.dataset.dest;
+      if (dest === 'projects') gotoProject(null);
+      else if (dest === 'metrics') showOfficePage(dest);
+      else showOfficePanel(dest);
+      window.scrollTo(0, 0);
+    });
+  }
   for (const project of PROJECTS) {
     const button = officeButton(project.name, () => gotoProject(project.slug));
     button.dataset.project = project.slug;
     $('#project-nav').append(button);
   }
   for (const button of $('#side-nav').querySelectorAll('[data-office-page]')) {
-    button.addEventListener('click', () => showOfficePage(button.dataset.officePage));
+    button.addEventListener('click', () => button.dataset.officePage === 'projects' ? gotoProject(null) : showOfficePage(button.dataset.officePage));
   }
   for (const button of $('#side-nav').querySelectorAll('[data-office-panel]')) {
     button.addEventListener('click', () => {
@@ -2541,3 +2584,50 @@ async function main() {
 }
 
 main();
+
+async function renderMetrics() {
+  const box = $('#metrics');
+  box.textContent = '読み込み中…';
+  const node = (tag, text, cls = '') => {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    return el;
+  };
+  try {
+    const response = await fetch('channels.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    const grid = node('div', '', 'channel-grid');
+    const count = n => n == null ? '未取得' : n.toLocaleString('ja-JP');
+    for (const channel of data.channels) {
+      const { name, subscribers, shorts, videos, paused } = channel;
+      const views = [...shorts, ...videos];
+      const total = views.length && views.every(Number.isInteger) ? views.reduce((a,b) => a+b, 0) : null;
+      const card = node('article', '', 'channel');
+      const title = node('h3', name);
+      if (paused) title.append(node('span', '停止中', 'tl-chip'));
+      const stats = node('div', '', 'channel-stats');
+      for (const [label, value] of [['登録者', subscribers], ['総再生（公開分）', total], ['直近Shorts', shorts[0]]]) {
+        const stat = node('div', label);
+        stat.append(node('strong', count(value)));
+        stats.append(stat);
+      }
+      const pct = subscribers == null ? '未取得' : (subscribers / 10).toFixed(1) + '%';
+      card.append(title, stats, node('div', '登録目標 1,000人　' + pct, 'small'));
+      if (subscribers != null) {
+        const bar = document.createElement('progress');
+        bar.setAttribute('aria-label', name + ' 登録者数');
+        bar.max = 1000;
+        bar.value = subscribers;
+        card.append(bar);
+      }
+      card.append(node('div', '公開 ' + views.length + '本' + (videos.length ? '　直近の横動画 ' + count(videos[0]) + '回' : ''), 'muted small'));
+      grid.append(card);
+    }
+    box.replaceChildren(node('div', 'YouTube 公開値 · ' + data.updated, 'muted small'),
+      node('p', '総再生は公開動画の合計。収益化の視聴時間・有効Shorts再生数は未取得です。', 'small'), grid);
+  } catch {
+    box.textContent = '運用データ未取得。更新ボタンで再試行できます。';
+  }
+}

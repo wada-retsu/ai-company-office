@@ -153,6 +153,22 @@ async function open(width,height,initialEvents = events) {
   },initialEvents);
   await page.goto(url,{waitUntil:'load',timeout:10000});
   await page.waitForSelector('#timeline .thread-summary',{timeout:5000});
+  assert.ok(await page.evaluate(() => document.querySelector('#aux-org').getClientRects().length > 0));
+  if (width === 390 && height === 844) {
+    await page.evaluate(() => Promise.all([...document.querySelectorAll('#aux-org img')].filter(img => img.getBoundingClientRect().top < innerHeight && img.src).map(img => img.decode().catch(() => {}))));
+    await shot(page,'org');
+    await page.click('[data-dest=metrics]');
+    await page.waitForSelector('.channel',{timeout:3000});
+    assert.equal(await page.$$eval('.channel', cards => cards.length), 4);
+    await shot(page,'metrics');
+    await page.click('[data-dest=projects]');
+    assert.equal(await page.$$eval('.project-card', a=>a.length),6);
+    await shot(page,'projects');
+    await page.click('[data-dest=credits]');
+    await shot(page,'credits');
+    await page.click('[data-dest=org]');
+  }
+  await page.evaluate(() => showOfficePage('home'));
   return page;
 }
 async function check(page, name, fn, ...args) {

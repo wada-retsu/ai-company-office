@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="オフィス">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=20261216-rena">
+  <link rel="stylesheet" href="style.css?v=20261216-tabs1">
   <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
   <script>
     (function () {
@@ -23,7 +23,7 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261216-rena-c" defer></script>
+  <script src="app.js?v=20261216-tabs1" defer></script>
 </head>
 <body>
   <!-- アイコン: Material Symbols by Google (Apache License 2.0)。原本は icons/ 配下 -->
@@ -89,6 +89,8 @@
       </div>
       <nav class="side-tree" aria-label="オフィス">
         <button class="side-action" type="button" data-office-page="home">ホーム</button>
+        <button class="side-action" type="button" data-office-page="projects">プロジェクト一覧</button>
+        <button class="side-action" type="button" data-office-page="metrics">運用状況</button>
         <details class="project-tree" open><summary>プロジェクト</summary><div id="project-nav"></div></details>
         <button class="side-action" type="button" data-office-page="meetings">議事録</button>
         <button class="side-action" type="button" data-office-panel="org">組織図</button>
@@ -123,11 +125,15 @@
     <div class="office-layout">
     <div class="office-content">
     <button id="office-back" type="button" class="btn office-back" hidden>‹ ホーム</button>
+    <section id="view-metrics" class="panel" hidden>
+      <div class="panel-head"><h2>運用状況</h2></div>
+      <div id="metrics" aria-live="polite"></div>
+    </section>
     <div id="view-projects" hidden>
       <section class="panel" aria-labelledby="projects-title">
         <div class="panel-head">
           <h2 id="projects-title">プロジェクト</h2>
-          <span class="muted small">目標に対して今どこか・誰が何を担当・どこで止まっているか</span>
+          <span class="muted small">各カードの日付時点の進捗・判断待ち</span>
         </div>
         <div id="project-list" class="project-list"></div>
       </section>
@@ -255,6 +261,12 @@
     </aside>
     </div>
     <footer class="icon-credit muted small">アイコン：Material Symbols by Google（Apache License 2.0）</footer>
+    <nav class="bottom-tabs" aria-label="主要画面">
+      <button type="button" data-dest="org"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6v5H9z M12 8v4M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z"/></svg>組織図</button>
+      <button type="button" data-dest="projects"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h8l2 3h10v12H2zM2 10h20"/></svg>プロジェクト</button>
+      <button type="button" data-dest="credits"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM2 10h20M6 15h4"/></svg>クレジット</button>
+      <button type="button" data-dest="metrics"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-5M13 16V5M18 16V8"/></svg>運用状況</button>
+    </nav>
   </main>
 
   <dialog id="thread-dialog" class="office-dialog" aria-labelledby="thread-title">

@@ -1,0 +1,77 @@
+{
+  "updated": "2026-12-16 08:41 JST",
+  "channels": [
+    {
+      "name": "いきもの雑学バラエティ",
+      "subscribers": 7,
+      "paused": false,
+      "shorts": [
+        1321,
+        1296,
+        1029,
+        1301,
+        1240,
+        1518,
+        1373,
+        1855,
+        1449,
+        1268,
+        1353
+      ],
+      "videos": []
+    },
+    {
+      "name": "ふわっと16タイプ生活（MBTI）",
+      "subscribers": null,
+      "paused": false,
+      "shorts": [
+        1,
+        7,
+        3,
+        5,
+        9,
+        5,
+        11,
+        3,
+        10,
+        9,
+        5,
+        21,
+        9
+      ],
+      "videos": []
+    },
+    {
+      "name": "ちょきちょきザウルス",
+      "subscribers": 5,
+      "paused": false,
+      "shorts": [
+        3737,
+        5
+      ],
+      "videos": [
+        3,
+        1627
+      ]
+    },
+    {
+      "name": "カップひろし",
+      "subscribers": 27,
+      "paused": true,
+      "shorts": [
+        12,
+        43,
+        24
+      ],
+      "videos": [
+        101,
+        32,
+        283,
+        26,
+        368,
+        69,
+        184
+      ]
+    }
+  ]
+}
