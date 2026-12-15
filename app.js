@@ -631,6 +631,16 @@ function renderCredits(rows, statusRows) {
   }
   cards.push(codexCard);
 
+  // OpenCode started on 2026-12-15. Keep the dated reading until sync arrives.
+  const meiStart = '2026-12-15';
+  const meiLatest = rows.reduce((d, r) =>
+    r.engine === 'deepseek' && r.date >= meiStart && r.date > d ? r.date : d, '');
+  const meiTotal = meiLatest ? sum('deepseek', meiStart).total : 20_276_271;
+  cards.push(creditsCard('DeepSeek（メイ）', [
+    ['使用量（累計）', '約' + fmtCompact.format(meiTotal) + ' トークン'],
+  ], '無料版・残り上限は未公表（期間限定）｜OpenCode · ' +
+    (meiLatest || meiStart) + ' 時点'));
+
   cards.push(creditsCard('Muse（うらら）', [], '使用量はアプリ側の表示のみのため、ここでは集計していません（「アプリで確認」）'));
   cards.push(creditsCard('ChatGPT Web（画像生成など）', [], '計測不可（APIで取得できないため）。目安は手動記録で管理'));
 
