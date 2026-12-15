@@ -2146,7 +2146,7 @@ function buildPjThreads() {
 }
 const projectBrief = {
   ikimono: ['#409b75', '毎日投稿・5形式を検討', '投稿時刻とテスト方針を決める', 'れつ待ち'],
-  mbti: ['#a378db', '第7話まで28日間で48再生', '改善点を1つに絞って投稿する', '待ちなし'],
+  mbti: ['#a378db', '直近28日で48再生', '改善点を1つに絞って投稿する', '待ちなし'],
   chokichoki: ['#e38745', '第1話公開・第2話予約済み', 'SNSの担当範囲を決める', '担当選択待ち'],
   zawake: ['#de7395', '前作は見送り', '次の漫画の題材を選ぶ', '題材未定'],
   'sns-note': ['#389ac3', '記事3案を試作済み', '会社員の実践記で進めるか決める', 'れつ待ち'],
@@ -2328,7 +2328,7 @@ function refreshOfficeNavigation() {
   $('#office-aux').hidden = state.officePanel === 'week' && state.officePage === 'schedule' && officeDesktop.matches;
   for (const panel of ['week', 'org', 'credits']) $('#aux-' + panel).hidden = panel !== state.officePanel;
   $('#aux-back').hidden = state.officePanel === 'week';
-  $('#aux-back').textContent = state.orgLanding ? '?????' : '???';
+  $('#aux-back').textContent = state.orgLanding ? '共有案件へ' : '閉じる';
   const back = $('#office-back');
   back.hidden = state.officePage === 'home';
   back.textContent = state.officePage === 'meetings' && state.meetingBackToSchedule ? '‹ 予定' : '‹ ホーム';
