@@ -50,6 +50,7 @@ const ROSTER = [
   // 既存社員の番号を維持するため、名簿には末尾で追加する。
   { slug: 'yui', name: '結', role: '編集・統括', mbti: 'INTJ', engine: 'GPT', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui-final-20261211.png' },
   { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'メインプログラマ', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/10-marina-final-20261211.png' },
+  { slug: 'mei', name: 'メイ', role: '動画編集者', mbti: 'INFJ', engine: 'DeepSeek', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/11-mei-final-20261215.png' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
