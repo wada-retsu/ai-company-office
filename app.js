@@ -408,7 +408,14 @@ function renderEmployees(changedSlug) {
     nameRow.className = 'org-member-namerow';
     const name = document.createElement('span');
     name.className = 'org-member-name';
-    name.textContent = e.name;
+    const former = e.name.match(/（旧・.+）$/);
+    name.textContent = former ? e.name.slice(0, former.index) : e.name;
+    if (former) {
+      const alias = document.createElement('span');
+      alias.className = 'org-former-name';
+      alias.textContent = former[0];
+      name.appendChild(alias);
+    }
     nameRow.appendChild(name);
     if (e.mbti) {
       const mb = document.createElement('span');

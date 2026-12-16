@@ -805,16 +805,19 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
 .thread-summary .status-pill { display: inline-flex; justify-content: center; white-space: nowrap; }
 .case-history { padding: 0 12px 12px; }
 .case-start { margin: 0; padding: 8px 0; border-top: 1px solid var(--border); }
-#office-aux .org-member-namerow { flex-wrap: wrap; gap: 2px 6px; }
-#office-aux .org-member-name { white-space: normal; overflow-wrap: anywhere; }
+#aux-org .org-group-grid { align-items: start; }
+#aux-org .org-member-text { flex: 1; container-type: inline-size; }
+#aux-org .org-member-namerow { gap: 4px; }
+#aux-org .org-member-name { overflow: hidden; text-overflow: ellipsis; }
+#aux-org .mbti { flex: none; align-self: center; line-height: 1.3; padding: 1px 3px; letter-spacing: 0; }
+@container (max-width: 156px) {
+  .org-former-name { display: none; }
+}
 .office-dialog { width: min(720px, calc(100% - 24px)); max-height: 85dvh; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); }
 .office-dialog::backdrop { background: rgba(0, 0, 0, .38); }
 
 @media (min-width: 900px) {
   .side-nav { top: var(--office-header); }
-  #aux-org .org-group.chatgpt .org-member-main { flex-direction: column; align-items: flex-start; gap: 4px; }
-  #aux-org .org-group.chatgpt .org-member-text { width: 100%; }
-  #aux-org .org-group.chatgpt .avatar { width: 34px; height: 34px; }
   button.nav-toggle, button.side-close { display: none; }
   body.has-sidenav .topbar { margin-left: calc(-1 * var(--side-w)); }
 }
@@ -865,12 +868,9 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
   #aux-org .org-group { padding: 8px; }
   #aux-org .org-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   #aux-org .org-member { padding: 7px; }
-  #aux-org .org-member-main {
-    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px;
-  }
-  #aux-org .org-member-text { display: contents; }
-  #aux-org .org-member-namerow { flex-direction: column; align-items: flex-start; }
-  #aux-org .org-member-role { grid-column: 1 / -1; }
+  #aux-org .org-member-main { gap: 5px; }
+  #aux-org .org-member-name { font-size: 13px; }
+  #aux-org .mbti { font-size: 10px; }
   #aux-org .org-member .avatar { width: 36px; height: 36px; }
   #aux-org .org-member .avatar img.engine-badge { width: 15px; height: 15px; }
   #aux-org .org-member-doing, #aux-org .org-member-waiting {
