@@ -240,7 +240,12 @@ try {
   await check(pc, '添付ありフィルター', () => document.querySelectorAll('#timeline > li').length === 1 && document.querySelector('#timeline').textContent.includes('MBTI'));
   await pc.click('#office-calendar');
   await check(pc,'カレンダーに非共有・親未取得なし',() => !document.querySelector('#cal-rec-list').textContent.includes('PRIVATE') && document.querySelector('#cal-rec-list').textContent.includes('共有の作業'));
-  await check(pc,'定例会議開始日と投稿枠',() => !calPlannedFor('2026-12-11').some(x=>x.kind==='meeting') && calPlannedFor('2026-12-14').some(x=>x.kind==='meeting' && x.title.includes('週次')) && calPlannedFor('2026-12-15').some(x=>x.kind==='meeting' && x.title.includes('朝会')) && CAL_KINDS.slot.label==='枠');
+  await check(pc,'会議の親子はデータに残し、通常投稿だけを表示',() => {
+    const ids = buildSnsThreads().flatMap(t => t.members.map(eventKey));
+    return ['620','621','640'].every(id => state.events.some(e => eventKey(e) === id) && !ids.includes(id))
+      && ids.includes('616') && !document.querySelector('#view-meetings,[data-office-page=meetings],[data-filter=meeting],[data-kind=meeting],.cal-r-meeting')
+      && !calPlannedFor('2026-12-14').some(x => x.kind === 'meeting') && CAL_KINDS.slot.label === '枠';
+  });
   await pc.click('#cal-view-switch [data-view=week]');
   await check(pc,'月から週へ',() => document.querySelector('#cal-view-switch [data-view=week]').getAttribute('aria-pressed')==='true');
   await pc.click('#cal-view-switch [data-view=month]');
@@ -251,14 +256,6 @@ try {
   await pc.click('#cal-rec-list .cal-r-start button');
   await check(pc, '予定の開始記録から案件詳細', () => document.querySelector('#thread-dialog').open && !!document.querySelector('#thread-detail .case-start time'));
   await pc.keyboard.press('Escape');
-  await pc.click('#cal-rec-list .cal-r-meeting button');
-  await check(pc,'予定の記録から議事録',() => !document.querySelector('#view-meetings').hidden);
-  await pc.click('.meeting-head[aria-expanded=true]');
-  await check(pc,'議事録を折りたたむ',() => !document.querySelector('.meeting-head[aria-expanded=true]'));
-  await pc.click('.meeting-head');
-  await check(pc,'議事録を開く',() => document.querySelector('.meeting-head').getAttribute('aria-expanded')==='true');
-  await pc.click('#office-back');
-  await check(pc,'選択日を保って予定に戻る',() => !document.querySelector('#view-schedule').hidden && state.cal.selected==='2026-12-11');
   await pc.click('#project-nav [data-project=office]');
   await check(pc,'6件のツリーとプロジェクト詳細',() => document.querySelectorAll('#project-nav button').length===6 && document.querySelectorAll('#project-list > article').length===1 && document.querySelector('#project-list').textContent.includes('受け入れ確認'));
   await pc.click('[data-office-page=home]');

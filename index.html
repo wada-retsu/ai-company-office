@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="オフィス">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=20261216-org3">
+  <link rel="stylesheet" href="style.css?v=20261216-no-minutes">
   <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
   <script>
     (function () {
@@ -23,7 +23,7 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261216-org3" defer></script>
+  <script src="app.js?v=20261216-no-minutes" defer></script>
 </head>
 <body>
   <!-- アイコン: Material Symbols by Google (Apache License 2.0)。原本は icons/ 配下 -->
@@ -92,7 +92,6 @@
         <button class="side-action" type="button" data-office-page="projects">プロジェクト一覧</button>
         <button class="side-action" type="button" data-office-page="metrics">運用状況</button>
         <details class="project-tree" open><summary>プロジェクト</summary><div id="project-nav"></div></details>
-        <button class="side-action" type="button" data-office-page="meetings">議事録</button>
         <button class="side-action" type="button" data-office-panel="org">組織図</button>
         <button class="side-action" type="button" data-office-panel="credits">クレジット</button>
       </nav>
@@ -152,7 +151,6 @@
         </div>
         <div id="tl-filters" class="tl-filters" role="group" aria-label="タイムラインの絞り込み">
           <button type="button" data-filter="all" class="active">全て</button>
-          <button type="button" data-filter="meeting">会議</button>
           <button type="button" data-filter="handoff">受け渡し</button>
           <button type="button" data-filter="request">依頼・相談</button>
           <button type="button" data-filter="work">成果物</button>
@@ -164,16 +162,6 @@
     </div>
 
 
-    <div id="view-meetings" hidden>
-      <section class="panel" aria-labelledby="meetings-title">
-        <div class="panel-head">
-          <h2 id="meetings-title">議事録</h2>
-          <span class="muted small">新しい順</span>
-        </div>
-        <ol id="meeting-list" class="timeline sns"></ol>
-        <p id="meetings-empty" class="muted empty">まだ議事録はありません。朝会（火〜金）・週次会議（月曜）の終了後に、実が議事録スレッドを作成します。</p>
-      </section>
-    </div>
     <div id="view-schedule" hidden>
       <section class="panel cal-panel" aria-labelledby="cal-title">
         <div class="cal-toolbar">
@@ -189,18 +177,17 @@
           </div>
         </div>
         <div id="cal-legend" class="cal-legend" role="group" aria-label="種別（押すと表示／非表示）">
-          <button type="button" data-kind="meeting" class="cal-k-meeting" aria-pressed="true"><span class="cal-swatch" aria-hidden="true"></span>会議</button>
           <button type="button" data-kind="publish" class="cal-k-publish" aria-pressed="true"><span class="cal-swatch" aria-hidden="true"></span>投稿・公開</button>
           <button type="button" data-kind="slot" class="cal-k-slot" aria-pressed="true"><span class="cal-swatch" aria-hidden="true"></span>投稿枠</button>
         </div>
         <div id="cal-grid-wrap" class="cal-grid-wrap"></div>
-        <p class="cal-foot muted small">時刻はすべて日本時間（JST）。定例会議は 2026-12-14 から（時刻は目安）。定例投稿枠は確定した予約ではなく、ストック・承認状況で変わります。</p>
+        <p class="cal-foot muted small">時刻はすべて日本時間（JST）。定例投稿枠は確定した予約ではなく、ストック・承認状況で変わります。</p>
       </section>
       <section id="cal-day" class="panel cal-day" aria-labelledby="cal-day-title">
         <div class="panel-head"><h2 id="cal-day-title">選択した日の予定</h2></div>
         <ol id="cal-day-list" class="cal-day-list"></ol>
         <p id="cal-day-empty" class="muted empty" hidden>この日の予定はありません。</p>
-        <h3 class="cal-rec-head">記録（会議・タスク開始／完了）</h3>
+        <h3 class="cal-rec-head">記録（タスク開始／完了）</h3>
         <ol id="cal-rec-list" class="cal-day-list"></ol>
         <p id="cal-rec-empty" class="muted empty" hidden>この日の記録はありません。</p>
         <p class="cal-foot muted small">記録は画面が取得している直近300件の投稿の範囲だけです。それより古い日は記録が欠けることがあります。タスクの期限データは未整備のため表示していません。</p>

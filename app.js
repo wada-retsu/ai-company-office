@@ -115,7 +115,6 @@ const state = {
   project: 'ikimono',
   threadDetail: null,
   expandedThreads: new Set(), // SNS集約カードで展開中のスレッド起点ID
-  expandedMeetings: new Set(), // 会議カードで展開中の起点ID
   pjOpenThread: null,      // プロジェクト画面で開いている話題スレッド起点ID
   pjDrafts: {},            // プロジェクト画面の入力下書き（再描画で消えないように保持）
 };
@@ -829,12 +828,11 @@ function parseEvent(ev) {
   return result;
 }
 
-/* 社内SNS: メッセージ先頭の【タグ】を抽出（朝会／週次会議／受け渡し／依頼／相談／成果物 など） */
+/* 社内SNS: メッセージ先頭の【タグ】を抽出（受け渡し／依頼／相談／成果物 など） */
 function eventTag(ev) {
   return parseEvent(ev).tag;
 }
 const TAG_CATEGORIES = {
-  meeting: ['朝会', '週次会議'],
   handoff: ['受け渡し'],
   request: ['依頼', '相談'],
   work: ['成果物'],
@@ -852,7 +850,7 @@ const KIND_LABELS = {
   handoff: '受け渡し', hand_off: '受け渡し',
   done: '完了', complete: '完了', completed: '完了', finish: '完了', finished: '完了', task_done: '完了', task_completed: '完了',
   escalation: '相談', escalate: '相談', escalated: '相談',
-  meeting: '会議', note: 'メモ', info: 'お知らせ', notice: 'お知らせ', update: '更新',
+  note: 'メモ', info: 'お知らせ', notice: 'お知らせ', update: '更新',
   status: '状態の変化', status_change: '状態の変化', status_changed: '状態の変化',
   deliverable: '成果物', report: '報告', request: '依頼',
 };
@@ -1113,10 +1111,13 @@ function threadRootIn(ev, byKey) {
   }
   return cur;
 }
+const MEETING_TAGS = new Set(['朝会', '週次会議', '臨時会議', '会議', '議事録']);
 function isSharedEvent(ev, byKey) {
   if (chatRootOf(ev, byKey)) return false;
   const root = threadRootIn(ev, byKey);
-  return !!root && pick(root, EVENT_FIELDS.parent) == null;
+  return !!root && pick(root, EVENT_FIELDS.parent) == null
+    && !MEETING_TAGS.has(eventTag(root))
+    && !/^(?:meeting|meeting_minutes|minutes)$/.test(norm(pick(root, EVENT_FIELDS.type)));
 }
 function buildSnsThreads() {
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
@@ -1179,7 +1180,7 @@ function caseEventKind(ev) {
 function threadStateLabel(t) {
   const root = t.root;
   const rootKind = norm(pick(root, EVENT_FIELDS.type));
-  const record = MEETING_TAGS.includes(eventTag(root)) || parseEvent(root).informational || /^(?:task_)?(?:notice|record|report)$/.test(rootKind);
+  const record = parseEvent(root).informational || /^(?:task_)?(?:notice|record|report)$/.test(rootKind);
   let current = { label: record ? '記録' : '進行中', cls: record ? 'idle' : 'working', event: root };
   let beforeDecision = current;
   for (const ev of t.members) {
@@ -1310,7 +1311,6 @@ function renderTimeline(newKeys = new Set()) {
   if (focusKey) ol.querySelector('[data-thread="' + cssKey(focusKey) + '"] .thread-summary-link')?.focus({ preventScroll: true });
   $('#timeline-empty').hidden = threads.length > 0;
   $('#timeline-empty').textContent = state.timelineFilter === 'all' ? 'まだイベントはありません。' : 'この種類の投稿はまだありません。';
-  renderMeetings(shared);
   if (state.officePage === 'schedule') renderCalendar();
   renderPending(cases);
   if ($('#thread-dialog').open) renderOpenThread(cases, newKeys);
@@ -1350,17 +1350,9 @@ function renderPending(threads) {
 const CAL_TZ = 'Asia/Tokyo';
 const CAL_WD = ['日', '月', '火', '水', '木', '金', '土'];
 const CAL_KINDS = {
-  meeting: { label: '会議' },
   publish: { label: '投稿・公開' },
   slot:    { label: '枠' },
 };
-/* A. 定例会議。出所: meeting-format.md（2026-12-11 社長決定。初回フル 2026-12-14・初回軽量 2026-12-15）。
- *    from より前の日付には生成しない（遡って開催したことにしない）。月曜の朝会は週次会議に統合のため無し。
- *    祝日の扱いは正本に記載が無いため、祝日も平日と同じく表示する（実施有無は会議記録で確認）。 */
-const CAL_MEETINGS = [
-  { from: '2026-12-14', weekdays: [1], time: '09:12', title: '週次会議（フル自律議論）', approx: true },
-  { from: '2026-12-15', weekdays: [2, 3, 4, 5], time: '08:34', title: '朝会（軽量版）', approx: true },
-];
 /* B. 確認済みの個別公開・投稿予定（静的データ）。asOf 2026-12-11。
  *    出所: 社長からの task 371 指示に記載の公開予約一覧（いきもの雑学＝YouTube Studio の予約、切り抜き＝ep02 の予約）。
  *    追加・変更はこの配列を書き換える（date は JST、time は HH:MM）。 */
@@ -1421,13 +1413,10 @@ function calLabel(key, withWd = true) {
   return `${m}月${d}日${withWd ? `(${CAL_WD[calWeekday(key)]})` : ''}`;
 }
 
-/* その日の予定（A〜C）。時刻順 */
+/* その日の予定（B〜C）。時刻順 */
 function calPlannedFor(key) {
   const wd = calWeekday(key);
   const out = [];
-  for (const mt of CAL_MEETINGS) {
-    if (key >= mt.from && mt.weekdays.includes(wd)) out.push({ kind: 'meeting', time: mt.time, title: mt.title, approx: mt.approx, note: '定例（時刻は目安）。出所: meeting-format.md（2026-12-11 社長決定）' });
-  }
   const taken = new Set();
   for (const p of CAL_PUBLISH) {
     if (p.date !== key) continue;
@@ -1439,14 +1428,14 @@ function calPlannedFor(key) {
       if (s.weekdays.includes(wd) && !taken.has(s.id)) out.push({ kind: 'slot', time: s.time, title: s.title, note: '定例の枠（確定予約ではありません。ストック・承認状況で変わり得ます）' });
     }
   }
-  const rank = { meeting: 0, publish: 1, slot: 2 };
+  const rank = { publish: 1, slot: 2 };
   return out.sort((a, b) => a.time.localeCompare(b.time) || rank[a.kind] - rank[b.kind]);
 }
 function calVisiblePlanned(key) {
   const off = state.cal.hidden;
   return calPlannedFor(key).filter((it) => !off.has(it.kind));
 }
-/* その日の実績（取得済み company_events から。会議記録の親投稿・タスク開始/完了） */
+/* その日の実績（取得済み company_events から。タスク開始/完了） */
 function calRecordsFor(key) {
   const out = [];
   const byKey = new Map(state.events.map((e) => [eventKey(e), e]));
@@ -1454,15 +1443,13 @@ function calRecordsFor(key) {
     if (!isSharedEvent(ev, byKey)) continue;
     const j = calJst(pick(ev, EVENT_FIELDS.time));
     if (!j || j.key !== key) continue;
-    const tag = eventTag(ev) || '';
-    const isMeeting = MEETING_TAGS.includes(tag) && !pick(ev, EVENT_FIELDS.parent);
     const life = lifeKind(ev);
-    if (!isMeeting && life !== 'start' && life !== 'done') continue;
+    if (life !== 'start' && life !== 'done') continue;
     const body = (parseEvent(ev).body || '').split('\n').map((s) => s.trim()).find(Boolean) || '';
     out.push({
       hm: j.hm, at: eventTime(ev), key: eventKey(ev),
-      kind: isMeeting ? 'meeting' : life,
-      label: isMeeting ? (tag || '会議') : (life === 'start' ? 'タスク開始' : 'タスク完了'),
+      kind: life,
+      label: (life === 'start' ? 'タスク開始' : 'タスク完了'),
       who: sideActorName(ev),
       text: body.length > 80 ? `${body.slice(0, 80)}…` : body,
     });
@@ -1654,10 +1641,9 @@ function renderCalendarDay(key, today) {
     const go = document.createElement('button');
     go.type = 'button';
     go.className = 'btn btn-ghost cal-go';
-    go.textContent = r.kind === 'meeting' ? '議事録' : '案件詳細';
+    go.textContent = '案件詳細';
     go.addEventListener('click', () => {
-      if (r.kind === 'meeting') gotoMeeting(r.key);
-      else gotoSnsThread(r.key);
+      gotoSnsThread(r.key);
     });
     li.appendChild(go);
     return li;
@@ -1701,55 +1687,6 @@ function gotoCalendarDate(key) {
   showOfficePage('schedule');
   afterPaint(() => navScrollTo($('#cal-day')));
 }
-/* 議事録：会議ごとに1枚のカード（議事録＋発言をまとめて折りたたみ） */
-const MEETING_TAGS = ['朝会', '週次会議', '臨時会議', '会議'];
-function renderMeetings(threads) {
-  const list = $('#meeting-list');
-  if (!list) return;
-  const cards = listedMeetings(threads).map(({ root: ev, members }, idx) => {
-    const key = eventKey(ev);
-    const expanded = state.expandedMeetings.has(key) || (idx === 0 && !state.meetingsTouched);
-    const card = document.createElement('li');
-    card.className = 'thread-card meeting-card';
-    card.dataset.meeting = key;
-    const headBtn = document.createElement('button');
-    headBtn.type = 'button';
-    headBtn.className = 'meeting-head';
-    headBtn.setAttribute('aria-expanded', String(expanded));
-    const tag = document.createElement('span');
-    tag.className = 'tl-chip';
-    tag.textContent = eventTag(ev) || '会議';
-    const title = document.createElement('span');
-    title.className = 'meeting-title';
-    title.textContent = parseEvent(ev).body.replace(/\s+/g, ' ').slice(0, 60);
-    const meta = document.createElement('span');
-    meta.className = 'muted small';
-    meta.append(document.createTextNode(`${formatTime(pick(ev, EVENT_FIELDS.time))}・発言${members.length}件 `), iconSvg(expanded ? 'expand_less' : 'expand_more'));
-    headBtn.append(tag, title, meta);
-    headBtn.addEventListener('click', () => {
-      state.meetingsTouched = true;
-      if (expanded) state.expandedMeetings.delete(key);
-      else state.expandedMeetings.add(key);
-      renderMeetings();
-    });
-    card.appendChild(headBtn);
-    if (expanded) {
-      const ol = document.createElement('ol');
-      ol.className = 'timeline sns thread-members';
-      for (const m of members) {
-        const li = renderEventItem(m, false);
-        if (m !== ev) li.classList.add('reply');
-        ol.appendChild(li);
-      }
-      card.appendChild(ol);
-    }
-    return card;
-  });
-  list.replaceChildren(...cards);
-  const empty = $('#meetings-empty');
-  if (empty) empty.hidden = cards.length > 0;
-}
-
 function setupTimelineFilter() {
   const bar = $('#tl-filters');
   if (!bar) return;
@@ -2122,10 +2059,10 @@ const PROJECTS = [
   {
     slug: 'office', name: 'オフィス改善（社内オフィス・基盤）', status: '進行中', asOf: '2026-12-11',
     goal: '社長が目標を言うだけでチームが自律運転する基盤（全プロジェクトの実行速度を上げる土台）',
-    position: 'オフィス画面稼働中。12/11に完了自動反映・相談/DM・プロジェクト可視化を本番反映。朝会は週1フル＋平日軽量で定常化（初回フル12/14）',
+    position: 'オフィス画面稼働中。12/11に完了自動反映・相談/DM・プロジェクト可視化を本番反映。',
     blocker: '特になし（匠の残件は社長指示で整理中）',
-    owners: '匠（画面・システム構築）・結（分解・割当）・実（会議進行）・うらら（レビュー・集約）',
-    keywords: ['オフィス', 'ディスパッチャー', '社内SNS', 'task.py', '朝会', '完了自動反映'],
+    owners: '匠（画面・システム構築）・結（分解・割当）・うらら（レビュー・集約）',
+    keywords: ['オフィス', 'ディスパッチャー', '社内SNS', 'task.py', '完了自動反映'],
   },
 ];
 function projectOfText(text) {
@@ -2157,7 +2094,7 @@ const projectBrief = {
   chokichoki: ['#e38745', '第1話公開・第2話予約済み', 'SNSの担当範囲を決める', '担当選択待ち'],
   zawake: ['#de7395', '前作は見送り', '次の漫画の題材を選ぶ', '題材未定'],
   'sns-note': ['#389ac3', '記事3案を試作済み', '会社員の実践記で進めるか決める', 'れつ待ち'],
-  office: ['#647de0', '完了の自動反映が稼働', '週1回の朝会を運用する', '待ちなし'],
+  office: ['#647de0', '完了の自動反映が稼働', '残件を整理する', '待ちなし'],
 };
 
 function renderProjects() {
@@ -2310,7 +2247,7 @@ function cssKey(k) { return window.CSS && CSS.escape ? CSS.escape(String(k)) : S
 
 
 const officeDesktop = matchMedia('(min-width: 900px)');
-const officePages = ['home', 'projects', 'meetings', 'schedule', 'metrics'];
+const officePages = ['home', 'projects', 'schedule', 'metrics'];
 
 function officeButton(label, action, className = 'side-action') {
   const button = document.createElement('button');
@@ -2338,7 +2275,7 @@ function refreshOfficeNavigation() {
   $('#aux-back').textContent = state.orgLanding ? '共有案件へ' : '閉じる';
   const back = $('#office-back');
   back.hidden = state.officePage === 'home';
-  back.textContent = state.officePage === 'meetings' && state.meetingBackToSchedule ? '‹ 予定' : '‹ ホーム';
+  back.textContent = '‹ ホーム';
   for (const button of $('#side-nav').querySelectorAll('button[data-office-page], button[data-office-panel], button[data-project]')) {
     const selected = button.dataset.officePanel === state.officePanel
       || (state.officePanel === 'week' && (button.dataset.officePage === state.officePage
@@ -2348,13 +2285,12 @@ function refreshOfficeNavigation() {
   }
 }
 
-function showOfficePage(page, fromSchedule = false) {
+function showOfficePage(page) {
   const wasHome = state.officePage === 'home';
   const changed = page !== state.officePage;
   if (wasHome && changed) state.homeScroll = window.scrollY;
   state.orgLanding = false;
   state.officePage = page;
-  state.meetingBackToSchedule = fromSchedule;
   state.officePanel = 'week';
   refreshOfficeNavigation();
   if (page === 'metrics') void renderMetrics();
@@ -2461,18 +2397,6 @@ function gotoProject(slug) {
   window.scrollTo(0, 0);
 }
 
-function gotoMeeting(key) {
-  showOfficePage('meetings', state.officePage === 'schedule');
-  state.meetingsTouched = true;
-  state.expandedMeetings.add(key);
-  renderMeetings();
-  afterPaint(() => navScrollTo($('#meeting-list [data-meeting="' + cssKey(key) + '"]')));
-}
-
-function listedMeetings(threads = buildSnsThreads()) {
-  return threads.filter((t) => MEETING_TAGS.includes(eventTag(t.root)) && pick(t.root, EVENT_FIELDS.parent) == null);
-}
-
 function setDrawer(open) {
   const show = open && !officeDesktop.matches;
   document.body.classList.toggle('nav-open', show);
@@ -2517,7 +2441,7 @@ function setupOfficeNavigation() {
       showOfficePanel(button.dataset.officePanel);
     });
   }
-  $('#office-back').addEventListener('click', () => showOfficePage(state.meetingBackToSchedule ? 'schedule' : 'home'));
+  $('#office-back').addEventListener('click', () => showOfficePage('home'));
   $('#aux-back').addEventListener('click', () => {
     showOfficePanel('week');
     (officeDesktop.matches ? state.auxTrigger : $('#nav-toggle'))?.focus({ preventScroll: true });
