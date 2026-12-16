@@ -156,6 +156,12 @@ async function open(width,height,initialEvents = events) {
   assert.ok(await page.evaluate(() => document.querySelector('#aux-org').getClientRects().length > 0));
   if (width === 390 && height === 844) {
     await page.evaluate(() => Promise.all([...document.querySelectorAll('#aux-org img')].filter(img => img.getBoundingClientRect().top < innerHeight && img.src).map(img => img.decode().catch(() => {}))));
+    for (const engine of ['chatgpt', 'claude', 'deepseek', 'gemini']) {
+      const columns = await page.$eval('.org-group.' + engine + ' .org-group-grid',
+        grid => getComputedStyle(grid).gridTemplateColumns.split(' '));
+      assert.equal(columns.length, 2, engine);
+      assert.equal(columns[0], columns[1], engine);
+    }
     await shot(page,'org');
     await page.click('[data-dest=metrics]');
     await page.waitForSelector('.channel',{timeout:3000});
