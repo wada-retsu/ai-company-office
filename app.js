@@ -2261,7 +2261,7 @@ function officeButton(label, action, className = 'side-action') {
 function refreshOfficeNavigation() {
   const main = $('#office-view');
   main.dataset.page = state.officePage;
-  const fullPanel = (state.orgLanding && state.officePanel === 'org') || (!officeDesktop.matches && state.officePanel !== 'week');
+  const fullPanel = state.officePanel === 'org' || (!officeDesktop.matches && state.officePanel !== 'week');
   const active = state.officePanel === 'week' ? state.officePage : state.officePanel;
   for (const button of document.querySelectorAll('.bottom-tabs button')) {
     if (button.dataset.dest === active) button.setAttribute('aria-current', 'page');
@@ -2272,7 +2272,7 @@ function refreshOfficeNavigation() {
   $('#office-aux').hidden = state.officePanel === 'week' && state.officePage === 'schedule' && officeDesktop.matches;
   for (const panel of ['week', 'org', 'credits']) $('#aux-' + panel).hidden = panel !== state.officePanel;
   $('#aux-back').hidden = state.officePanel === 'week';
-  $('#aux-back').textContent = state.orgLanding ? '共有案件へ' : '閉じる';
+  $('#aux-back').textContent = state.officePanel === 'org' ? '共有案件へ' : '閉じる';
   const back = $('#office-back');
   back.hidden = state.officePage === 'home';
   back.textContent = '‹ ホーム';
@@ -2289,7 +2289,6 @@ function showOfficePage(page) {
   const wasHome = state.officePage === 'home';
   const changed = page !== state.officePage;
   if (wasHome && changed) state.homeScroll = window.scrollY;
-  state.orgLanding = false;
   state.officePage = page;
   state.officePanel = 'week';
   refreshOfficeNavigation();
@@ -2300,7 +2299,6 @@ function showOfficePage(page) {
 }
 
 function showOfficePanel(panel, landing = false) {
-  state.orgLanding = landing;
   const wasFull = !officeDesktop.matches && state.officePanel !== 'week';
   if (!officeDesktop.matches && !wasFull) state.panelScroll = window.scrollY;
   state.officePanel = panel;
@@ -2443,7 +2441,8 @@ function setupOfficeNavigation() {
   }
   $('#office-back').addEventListener('click', () => showOfficePage('home'));
   $('#aux-back').addEventListener('click', () => {
-    showOfficePanel('week');
+    if (state.officePanel === 'org') showOfficePage('home');
+    else showOfficePanel('week');
     (officeDesktop.matches ? state.auxTrigger : $('#nav-toggle'))?.focus({ preventScroll: true });
   });
   $('#office-calendar').addEventListener('click', () => showOfficePage('schedule'));

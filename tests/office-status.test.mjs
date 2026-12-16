@@ -174,7 +174,15 @@ async function open(width,height,initialEvents = events) {
     await shot(page,'credits');
     await page.click('[data-dest=org]');
   }
-  await page.evaluate(() => showOfficePage('home'));
+  await page.click('#aux-back');
+  await page.click(width >= 900 ? '[data-office-panel=org]' : '[data-dest=org]');
+  await check(page, '共有案件から組織図へ全幅で遷移', () =>
+    document.querySelector('.office-content').hidden &&
+    document.querySelector('#aux-back').textContent === '共有案件へ' &&
+    document.querySelector('#office-aux').offsetWidth === document.querySelector('.office-layout').clientWidth);
+  if (width === 390 && height === 844) await shot(page,'board-to-org');
+  await page.click('#aux-back');
+  await check(page, '共有案件へ復帰', () => document.querySelector('#view-home').getClientRects().length > 0);
   return page;
 }
 async function check(page, name, fn, ...args) {
@@ -260,8 +268,9 @@ try {
   await check(pc,'6件のツリーとプロジェクト詳細',() => document.querySelectorAll('#project-nav button').length===6 && document.querySelectorAll('#project-list > article').length===1 && document.querySelector('#project-list').textContent.includes('受け入れ確認'));
   await pc.click('[data-office-page=home]');
   await check(pc,'ホームへの復帰後もフィルタを保持',() => document.querySelector('#tl-filters [data-filter=attach]').classList.contains('active'));
-  await pc.click('[data-office-panel=org]');
   await pc.click('#tl-filters [data-filter=all]');
+  await pc.click('[data-office-panel=org]');
+  await check(pc, 'PC組織図は全幅', () => document.querySelector('#office-aux').offsetWidth === document.querySelector('.office-layout').clientWidth);
   await pc.click('.org-leader .profile-trigger');
   await check(pc,'プロフィールが開く',() => !document.querySelector('#detail-overlay').hidden && document.querySelector('#detail-name').textContent.includes('うらら'));
   await pc.click('#detail-close');
