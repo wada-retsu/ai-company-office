@@ -387,6 +387,7 @@ function uraraProfile() {
 function renderEmployees(changedSlug) {
   const employees = buildEmployees();
   renderLeaderStatus();
+  window.updateVirtualOffice?.([uraraProfile(), ...employees]);
 
   // 組織図（エンジン別の大きい枠に、横長タイルで社員を配置）
   const org = $('#org-members');
