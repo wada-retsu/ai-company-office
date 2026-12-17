@@ -52,7 +52,7 @@ const ROSTER = [
   { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'メインプログラマ', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/10-marina-final-20261211.png' },
   { slug: 'mei', name: 'メイ', role: '動画編集者', mbti: 'INFJ', engine: 'DeepSeek', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/11-mei-final-20261215.png' },
   { slug: 'rena', name: 'レナ', role: '動画・長文解析担当', duties: '長尺動画の見どころ抽出、完成動画チェック、長文レビュー', engine: 'Gemini 4 Hydrogen（Antigravity CLI無料枠）', avatar: 'assets/avatars/12-rena-final-20261216.webp' },
-  { slug: 'noah', name: 'ノア', role: 'Xリアルタイム検索担当', mbti: 'ENTP', engine: 'Grok', avatar: 'assets/avatars/noah-c.png' },
+  { slug: 'noah', name: 'ノア', role: 'Xリアルタイム検索＋Grok Imagine案出し担当', mbti: 'ENTP', engine: 'Grok', avatar: 'assets/avatars/noah-c.png' },
   { slug: 'amal', name: 'アマル', role: 'マルチモデル・クリエイティブ制作担当', mbti: 'ENTJ', engine: 'Manus', avatar: 'assets/avatars/amal-a.png' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
