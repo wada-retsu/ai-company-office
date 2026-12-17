@@ -876,3 +876,5 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
   .bottom-tabs svg { width:23px; height:23px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linejoin:round; stroke-linecap:round }
   .bottom-tabs [aria-current] { color:var(--accent); background:color-mix(in srgb,var(--accent) 13%,transparent) }
 }
+
+#aux-org .grok .org-member-role { white-space: normal; overflow-wrap: anywhere; }
