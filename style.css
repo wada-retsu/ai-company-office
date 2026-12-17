@@ -195,7 +195,7 @@ h1, h2, h3, p { margin: 0; }
   width: 100%; padding-top: 16px;
 }
 .org-group.chatgpt .org-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.org-group.claude .org-group-grid, .org-group.deepseek .org-group-grid, .org-group.gemini .org-group-grid { grid-template-columns: minmax(0, 1fr); }
+.org-group.claude .org-group-grid, .org-group.deepseek .org-group-grid, .org-group.gemini .org-group-grid, .org-group.grok .org-group-grid, .org-group.manus .org-group-grid { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 860px) {
   .org-members { grid-template-columns: 1fr; }
   .org-group.chatgpt .org-group-grid { grid-template-columns: minmax(0, 1fr); }
@@ -857,6 +857,7 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
 @media (max-width:899px) {
   #office-aux .org-members { grid-template-columns: minmax(0, 1fr); }
   #aux-org .org-group { padding: 8px; }
+  #aux-org :is(.grok, .manus) .org-member { grid-column: 1 / -1; }
   #aux-org .org-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   #aux-org .org-member { padding: 7px; }
   #aux-org .org-member-main { gap: 5px; }
