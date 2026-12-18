@@ -1,11 +1,11 @@
 (() => {
   'use strict';
   const grid = document.querySelector('#virtual-office');
-  // Chair centers and floor level as percentages of each illustration.
+  // Avatar center X and foot Y in percent. The desktop hides the legs.
   const seats = {
-    amal:[43,65], aya:[36,63], diego:[39,66], fumi:[34,66], hazuki:[39,66],
-    mei:[41,63], minju:[40,64], minori:[41,65], nagi:[41,64], noah:[39,63],
-    rena:[40,66], ritsu:[42,66], takumi:[43,62], urara:[39,63], yui:[42,62]
+    amal:[41,71], aya:[41,70], diego:[41,72], fumi:[40,71], hazuki:[41,70],
+    mei:[41,71], minju:[40,72], minori:[41,71], nagi:[41,72], noah:[41,71],
+    rena:[41,72], ritsu:[41,71], takumi:[41,71], urara:[42,71], yui:[41,70]
   };
   const aliases = {ノア:'noah', アマル:'amal', マリナ:'nagi', marina:'nagi'};
   const priority = {working:0, idle:1, waiting:2, blocked:3};
@@ -35,11 +35,11 @@
       const room = document.createElement('span');
       room.className = 'personal-room';
       room.dataset.status = status || '';
-      room.style.backgroundImage = 'url("./assets/office/room-' + id + '.webp")';
+      room.style.backgroundImage = 'url("./assets/office/room-' + id + '-v3.webp")';
       const avatar = new Image();
       avatar.alt = '';
-      avatar.src = './assets/office/' + id + (working ? '-sit' : '-stand') + '.webp?v=rooms-1218b';
-      const [x,y] = working ? seats[id] : [56,80];
+      avatar.src = './assets/office/' + id + (working ? '-sit' : '-stand') + '.webp?v=rooms-v3-1219';
+      const [x,y] = working ? seats[id] : [29,78];
       avatar.style.left = x + '%';
       avatar.style.bottom = (100-y) + '%';
       avatar.style.animationDelay = -index * .73 + 's';

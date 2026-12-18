@@ -19,7 +19,7 @@
 }
 .personal-room img {
   position:absolute;
-  height:49%;
+  height:42%;
   width:auto;
   translate:-50% 0;
   transform-origin:center bottom;
@@ -40,8 +40,8 @@
 }
 .personal-room[data-status=working] span {background:#076053ef}
 .personal-room[data-status=working] img {
-  height:43%;
-  scale:-1 1;
+  height:38%;
+  clip-path:polygon(0 0,100% 0,100% 66%,64% 68%,29% 74%,0 65%);
   animation:room-type 1.3s ease-in-out infinite;
 }
 @keyframes room-type {
