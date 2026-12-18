@@ -23,7 +23,8 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="virtual-office.js?v=v5-1218" defer></script>
+  <link rel="stylesheet" href="rooms.css?v=rooms-1218b">
+  <script src="virtual-office.js?v=rooms-1218b" defer></script>
   <script src="app.js?v=20261218-noah" defer></script>
 </head>
 <body>
@@ -208,7 +209,7 @@
           <li><span class="dot" data-status="blocked"></span>ブロック</li>
         </ul>
       </div>
-      <canvas id="virtual-office" width="1080" height="1080" aria-label="仮想オフィス" hidden style="width:100%;max-width:680px;height:auto;margin:0 auto 20px;border-radius:16px"></canvas>
+      <button id="virtual-office" type="button" hidden aria-pressed="false" title="仮想オフィスの動きを一時停止・再開"></button>
       <div class="org">
         <div class="org-level">
           <div class="org-node org-leader">
