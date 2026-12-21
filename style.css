@@ -980,3 +980,9 @@ img[src="assets/retsu-face.png"] {
   #aux-org .org-leader .org-badge { padding:0; flex-basis:auto; }
   #aux-org .solo .org-group-head { font-size:13px; }
 }
+@media (max-width:375px) {
+  .topbar { gap:4px; }
+  .topbar button.icon-btn { width:34px; min-width:34px; padding-inline:0; }
+  .topbar-actions, .office-actions { gap:2px; }
+  .brand-heading h1 { font-size:13px; }
+}
