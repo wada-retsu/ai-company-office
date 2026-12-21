@@ -57,8 +57,8 @@ const ROSTER = [
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
-  { slug: 'retsu', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
-  { slug: 'urara', name: 'うらら', role: '秘書', engine: 'Muse', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/00-urara.png' },
+  { slug: 'retsu', avatar: 'assets/retsu-face.png', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
+  { slug: 'urara', name: 'うらら', role: '秘書', engine: 'Muse', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'assets/urara-face.png' },
 ];
 
 function engineKind(engine) {
@@ -380,7 +380,7 @@ function uraraProfile() {
   return {
     ...leader,
     name: pick(row, EMPLOYEE_FIELDS.name) || leader.name,
-    avatar: pick(row, EMPLOYEE_FIELDS.avatar) || leader.avatar,
+    avatar: leader.avatar,
     mbti: pick(row, EMPLOYEE_FIELDS.mbti),
     personality: pick(row, EMPLOYEE_FIELDS.personality),
     status: knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))),
