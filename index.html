@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="オフィス">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=20261221-horizontal2">
+  <link rel="stylesheet" href="style.css?v=20261222-reload2">
   <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
   <script>
     (function () {
@@ -139,7 +139,7 @@
     <div class="office-content">
     <button id="office-back" type="button" class="btn office-back" hidden>‹ ホーム</button>
     <section id="view-metrics" class="panel" hidden>
-      <div class="panel-head"><h2>運用状況</h2></div>
+      <div class="panel-head"><h2>運用状況</h2><button type="button" class="btn" id="metrics-refresh">公開値を再読込</button></div>
       <div id="metrics" aria-live="polite"></div>
     </section>
     <div id="view-projects" hidden>

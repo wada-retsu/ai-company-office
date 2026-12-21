@@ -1787,7 +1787,7 @@ function setRefreshBusy(busy) {
 }
 
 async function refreshOffice(source) {
-  if (source === 'manual' && state.officePage === 'metrics') void renderMetrics();
+  if (source === 'manual' || source === 'enter') void renderMetrics();
   if (!state.userId) return;
   if (activeRefresh) {
     if (source === 'reconnect') activeRefresh.reconnect = true;
@@ -2520,6 +2520,7 @@ async function main() {
   setupCalendar();
   setupOfficeNavigation();
   setupOfficeRefresh();
+  $('#metrics-refresh').addEventListener('click', renderMetrics);
 
   if (SUPABASE_PUBLISHABLE_KEY === 'PUBLISHABLE_KEY_HERE') {
     const w = $('#config-warning');
@@ -2544,9 +2545,16 @@ async function main() {
 
 main();
 
+let metricsPending = false;
+let metricsUpdated = '';
 async function renderMetrics() {
+  if (metricsPending) return;
+  metricsPending = true;
+  const button = $('#metrics-refresh');
+  button.disabled = true;
+  button.textContent = '取得中…';
   const box = $('#metrics');
-  box.textContent = '読み込み中…';
+  if (!metricsUpdated) box.textContent = '読み込み中…';
   const node = (tag, text, cls = '') => {
     const el = document.createElement(tag);
     el.className = cls;
@@ -2554,13 +2562,23 @@ async function renderMetrics() {
     return el;
   };
   try {
-    const response = await fetch('channels.json', { cache: 'no-store' });
-    if (!response.ok) throw new Error();
-    const data = await response.json();
+    const sources = ['channels.json'];
+    if (location.hostname === 'wada-retsu.github.io') {
+      sources.push('https://raw.githubusercontent.com/wada-retsu/ai-company-office/main/channels.json');
+    }
+    const results = await Promise.allSettled(sources.map(async url => {
+      const response = await fetch(url + '?t=' + Date.now(), {cache:'no-store', signal:AbortSignal.timeout(10000)});
+      if (!response.ok) throw Error();
+      return response.json();
+    }));
     const valid = n => Number.isSafeInteger(n) && n >= 0;
     const count = n => valid(n) ? n.toLocaleString('ja-JP') : '未取得';
     const sum = values => values.length && values.every(valid) ? values.reduce((a,b) => a+b, 0) : null;
     const total = c => sum([...c.shorts, ...c.videos]);
+    const data = results.map(r => r.value).filter(d =>
+      /^\d{4}-\d\d-\d\d \d\d:\d\d JST$/.test(d?.updated) && d.updated >= metricsUpdated &&
+      d.channels?.length && d.channels.every(c => valid(total(c)) && c.items.length === c.shorts.length + c.videos.length)
+    ).sort((a,b) => b.updated.localeCompare(a.updated))[0];
     const groups = [data.channels, ...[false, true].map(paused => data.channels.filter(c => c.paused === paused))];
     const hero = node('div', '', 'channel-summary');
     const filters = node('div', '', 'channel-filters');
@@ -2683,10 +2701,17 @@ async function renderMetrics() {
     ['すべて','運用中','休止中'].forEach((label,i) => {
       filters.append(officeButton(label + ' ' + groups[i].length, () => select(i), 'btn'));
     });
-    select(0);
-    box.replaceChildren(node('p', 'YouTube 公開値 · ' + data.updated + ' ｜ 推移は新規投稿を含む取得日ごとの合計。中間日の数値は未取得。', 'muted small'), hero, filters, grid,
+    select(Math.max(0, Array.from(box.querySelectorAll('.channel-filters button')).findIndex(b => b.getAttribute('aria-pressed') === 'true')));
+    box.replaceChildren(node('p', 'YouTube 公開値の取得日時　' + data.updated + ' ｜ 再読込で最新の保存値を確認します。集計対象は登録済み動画です。', 'muted small'), hero, filters, grid,
       node('p', '登録者合計は取得済みのみ。収益化の視聴時間・有効Shorts再生数は未取得です。', 'muted small'));
+    metricsUpdated = data.updated;
   } catch {
-    box.textContent = '運用データ未取得。更新ボタンで再試行できます。';
+    if (!metricsUpdated) box.textContent = '運用データ未取得。再読込してください。';
+    else box.firstElementChild.textContent = '再読込に失敗しました。前回の公開値を表示中 · ' + metricsUpdated;
+  } finally {
+    metricsPending = false;
+    button.disabled = false;
+    button.textContent = '公開値を再読込';
   }
 }
+
