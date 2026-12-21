@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="オフィス">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=20261221-dashboard">
+  <link rel="stylesheet" href="style.css?v=20261221-whitebg">
   <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
   <script>
     (function () {
@@ -27,6 +27,18 @@
   <script src="app.js?v=20261221-icons" defer></script>
 </head>
 <body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>
+      <!-- Fade the light studio backdrop to white without changing portrait geometry. -->
+      <filter id="portrait-white" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="0 0 0 0 1
+                                             0 0 0 0 1
+                                             0 0 0 0 1
+                                             4 8 4 0 -13.4" />
+        <feComposite in2="SourceGraphic" operator="atop" />
+      </filter>
+    </defs>
+  </svg>
   <!-- アイコン: Material Symbols by Google (Apache License 2.0)。原本は icons/ 配下 -->
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
     <symbol id="icon-apartment" viewBox="0 -960 960 960"><path d="M120-120v-560h160v-160h400v320h160v400H520v-160h-80v160H120Zm80-80h80v-80h-80v80Zm0-160h80v-80h-80v80Zm0-160h80v-80h-80v80Zm160 160h80v-80h-80v80Zm0-160h80v-80h-80v80Zm0-160h80v-80h-80v80Zm160 320h80v-80h-80v80Zm0-160h80v-80h-80v80Zm0-160h80v-80h-80v80Zm160 480h80v-80h-80v80Zm0-160h80v-80h-80v80Z"/></symbol>

@@ -938,10 +938,11 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
 
 img[src="assets/retsu-face.png"], img[src="assets/urara-face.png"] {
   object-fit:none; object-position:200vw 0; border-radius:50%;
-  background:#f6f6f6 url("assets/urara.png") center 5% / 174% auto no-repeat;
+  filter:url(#portrait-white);
+  background:#fff url("assets/urara.png") center 5% / 174% auto no-repeat;
 }
 img[src="assets/retsu-face.png"] {
-  background:linear-gradient(90deg,#eee 23%,transparent 24%), #eee url("assets/retsu.jpg") center top / 69% auto no-repeat;
+  background:linear-gradient(90deg,#fff 23%,transparent 24%), #fff url("assets/retsu.jpg") center top / 69% auto no-repeat;
 }
 .channel { min-width:0; border-top:3px solid var(--tone) }
 .trend { display:grid; grid-template-columns:1fr auto; align-items:center; border-radius:12px; padding:10px 12px; background:color-mix(in srgb,var(--tone) 8%,transparent); font-size:12px; font-variant-numeric:tabular-nums }
