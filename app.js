@@ -2581,7 +2581,65 @@ async function renderMetrics() {
         bar.setAttribute('aria-label', c.name + ' 登録者目標');
         details.append(node('small', c.subscribers >= 1000 ? '登録者目標 1,000人達成' : '登録者目標 1,000人まであと' + count(1000-c.subscribers) + '人'), bar);
       }
-      card.append(title, stats, details);
+      const trend = node('section', '', 'trend');
+      const points = c.history || [];
+      trend.append(node('b','公開動画の総再生推移'));
+      if (points.length >= 2 && points.every(p => valid(p.views))) {
+        const first = points[0], last = points.at(-1);
+        const diff = last.views - first.views;
+        trend.append(node('strong',(diff > 0 ? '+' : diff < 0 ? '−' : '') + count(Math.abs(diff)) + '回'));
+        const values = points.map(p => p.views);
+        const lo = Math.min(...values), range = Math.max(...values) - lo;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+        svg.setAttribute('viewBox','0 0 260 46');
+        const coords = points.map(p => [
+          6 + 248 * (Date.parse(p.date)-Date.parse(first.date))/(Date.parse(last.date)-Date.parse(first.date)),
+          range ? 39 - 32 * (p.views-lo)/range : 23
+        ]);
+        const line = document.createElementNS(svg.namespaceURI,'polyline');
+        line.setAttribute('points',coords.join(' '));
+        svg.append(line);
+        for (const [x,y] of coords) {
+          const dot = document.createElementNS(svg.namespaceURI,'circle');
+          dot.setAttribute('cx',x);
+          dot.setAttribute('cy',y);
+          dot.setAttribute('r',4);
+          svg.append(dot);
+        }
+        trend.append(svg);
+        for (const p of [first,last]) trend.append(node('span',p.date.slice(5).replace('-','/')+'　'+count(p.views)+'回'));
+      } else trend.append(node('span','推移は未取得'));
+      const ranking = node('section','','ranking');
+      const rows = [...c.shorts,...c.videos].map((views,i) => ({
+        ...c.items?.[i], views, type:i<c.shorts.length?'Shorts':'通常動画'
+      })).sort((a,b)=>(b.views??-1)-(a.views??-1));
+      ranking.append(node('b','累計再生ランキング'),node('small','公開 '+rows.length+'本'));
+      const more = node('details','');
+      more.append(node('summary','残りの'+(rows.length-3)+'本を見る'));
+      rows.forEach((v,i)=>{
+        const row = node('a','','rank-row');
+        if (/^[\w-]{11}$/.test(v.id)) {
+          row.href = 'https://www.youtube.com/watch?v='+v.id;
+          row.target = '_blank';
+          row.rel = 'noopener noreferrer';
+        }
+        const thumb = node('span','未取得','thumb');
+        if (v.thumbnail?.startsWith('https://i.ytimg.com/')) {
+          const img = new Image();
+          img.alt = '';
+          img.loading = 'lazy';
+          img.onerror = () => thumb.textContent = '未取得';
+          img.src = v.thumbnail;
+          thumb.replaceChildren(img);
+        }
+        const label = node('span','');
+        label.append(node('span',v.title || 'タイトル未取得','video-name'),node('small',v.type));
+        row.append(node('b',String(i+1)),thumb,label,node('strong',count(v.views)+(valid(v.views)?'回':'')));
+        (i<3 ? ranking : more).append(row);
+      });
+      if (rows.length>3) ranking.append(more);
+      if (!rows.length) ranking.append(node('p','未取得'));
+      card.append(title, stats, trend, ranking, details);
       return card;
     }
     function select(i) {
@@ -2597,7 +2655,7 @@ async function renderMetrics() {
       filters.append(officeButton(label + ' ' + groups[i].length, () => select(i), 'btn'));
     });
     select(0);
-    box.replaceChildren(node('p', 'YouTube 公開値 · ' + data.updated, 'muted small'), hero, filters, grid,
+    box.replaceChildren(node('p', 'YouTube 公開値 · ' + data.updated + ' ｜ 推移は新規投稿を含む取得日ごとの合計。中間日の数値は未取得。', 'muted small'), hero, filters, grid,
       node('p', '登録者合計は取得済みのみ。収益化の視聴時間・有効Shorts再生数は未取得です。', 'muted small'));
   } catch {
     box.textContent = '運用データ未取得。更新ボタンで再試行できます。';

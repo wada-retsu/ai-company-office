@@ -177,7 +177,9 @@ async function open(width,height,initialEvents = events) {
         [sum(list.flatMap(c => [...c.shorts,...c.videos])), sum(known)]);
       assert.equal(await page.$$eval('.channel', els => els.length), list.length);
     }
-    await page.click('.channel summary');
+    assert.equal(await page.$$eval('.rank-row', rows => rows.length), channels.reduce((n,c) => n+c.items.length,0));
+    assert.equal(await page.$$eval('.trend polyline', lines => lines.length), channels.length);
+    await page.click('.channel > details summary');
     assert.ok(await page.$('.channel details[open] .view-bars'));
     await shot(page,'breakdown');
     await page.click('[data-dest=projects]');

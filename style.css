@@ -935,3 +935,27 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
 }
 #aux-org .org-level:not(.org-members) { width:min(100%,465px) }
 #aux-org .org-leader { justify-content:center; font-size:18px }
+
+img[src="assets/retsu-face.png"], img[src="assets/urara-face.png"] {
+  object-fit:none; object-position:200vw 0; border-radius:50%;
+  background:#f6f6f6 url("assets/urara.png") center 5% / 174% auto no-repeat;
+}
+img[src="assets/retsu-face.png"] {
+  background:linear-gradient(90deg,#eee 23%,transparent 24%), #eee url("assets/retsu.jpg") center top / 69% auto no-repeat;
+}
+.channel { min-width:0; border-top:3px solid var(--tone) }
+.trend { display:grid; grid-template-columns:1fr auto; align-items:center; border-radius:12px; padding:10px 12px; background:color-mix(in srgb,var(--tone) 8%,transparent); font-size:12px; font-variant-numeric:tabular-nums }
+.trend strong,.rank-row>b { color:color-mix(in srgb,var(--tone) 65%,var(--text)); text-align:right }
+.trend svg { grid-column:1/-1; width:100%; stroke:var(--tone); stroke-width:2.5; fill:none; margin:5px 0 }
+.trend circle { fill:var(--surface) }
+.trend span:last-child { text-align:right }
+.ranking { margin:16px 0; font-size:13px }
+.ranking small { color:var(--muted); font-size:11px }
+.ranking>small { float:right }
+.rank-row { display:grid; align-items:center; grid-template-columns:14px 66px minmax(0,1fr) auto; gap:8px; padding:10px 0; text-decoration:none; color:inherit; font-size:12px }
+.rank-row:hover { background:color-mix(in srgb,var(--tone) 9%,transparent) }
+.rank-row strong { font-variant-numeric:tabular-nums }
+.thumb { display:grid; place-items:center; height:54px; border-radius:7px; overflow:hidden; background:#151925; color:white; font-size:10px }
+.thumb img { width:100%; height:54px; object-fit:cover }
+.video-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; line-height:1.45 }
+@media(max-width:380px){ .rank-row { grid-template-columns:12px 52px minmax(0,1fr) auto; gap:5px } }
