@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="オフィス">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=20261221-whitebg">
+  <link rel="stylesheet" href="style.css?v=20261221-dates">
   <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
   <script>
     (function () {
@@ -24,7 +24,7 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261221-icons" defer></script>
+  <script src="app.js?v=20261221-dates" defer></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -238,12 +238,14 @@
             <button class="avatar profile-trigger" type="button" aria-label="うららのプロフィールを開く">
               <img src="assets/urara-face.png" alt="うららの顔画像" width="64" height="64">
               <span class="avatar-fallback" aria-hidden="true">う</span>
+              <span class="avatar-status" hidden></span>
               <img class="engine-badge" src="https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-muse.png" alt="" title="Muse">
             </button>
             <div class="org-leader-text">
               <div class="org-leader-head">
                 <span class="org-badge">秘書・窓口</span>
                 <span class="org-name">うらら</span>
+                <span class="status-pill status-mini" hidden></span>
               </div>
               <span class="org-leader-doing" hidden></span>
               <span class="org-leader-waiting" hidden></span>

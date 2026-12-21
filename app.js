@@ -353,6 +353,10 @@ function renderLeaderStatusFor(p) {
     if (status === 'waiting') waitingText = displayName(String(pick(row, EMPLOYEE_FIELDS.waiting) ?? '').trim());
   }
 
+  const pill = node.querySelector('.status-pill');
+  pill.hidden = !status;
+  pill.textContent = STATUS_LABELS[status] || '';
+  node.querySelector('.avatar-status').hidden = !status;
   if (status) {
     node.dataset.status = status;
     node.title = `${p.name}（${p.role}）: ${STATUS_LABELS[status]}`;
@@ -2610,6 +2614,9 @@ async function renderMetrics() {
         for (const p of [first,last]) trend.append(node('span',p.date.slice(5).replace('-','/')+'　'+count(p.views)+'回'));
       } else trend.append(node('span','推移は未取得'));
       const ranking = node('section','','ranking');
+      const publishFormat = new Intl.DateTimeFormat('ja-JP', {
+        timeZone:'Asia/Tokyo', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+      });
       const rows = [...c.shorts,...c.videos].map((views,i) => ({
         ...c.items?.[i], views, type:i<c.shorts.length?'Shorts':'通常動画'
       })).sort((a,b)=>(b.views??-1)-(a.views??-1));
@@ -2634,6 +2641,14 @@ async function renderMetrics() {
         }
         const label = node('span','');
         label.append(node('span',v.title || 'タイトル未取得','video-name'),node('small',v.type));
+        if (v.publishedAt && Number.isFinite(Date.parse(v.publishedAt))) {
+          const time = node('time',publishFormat.format(new Date(v.publishedAt))+' 投稿');
+          time.dateTime = v.publishedAt;
+          time.title = '日本時間';
+          label.append(time);
+        } else {
+          label.append(node('small',' · 投稿日時未取得'));
+        }
         row.append(node('b',String(i+1)),thumb,label,node('strong',count(v.views)+(valid(v.views)?'回':'')));
         (i<3 ? ranking : more).append(row);
       });

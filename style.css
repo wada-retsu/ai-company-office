@@ -902,9 +902,11 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
 #aux-org .org-group { background:transparent; border:none; padding:0; margin-top:12px }
 .org-group-head { color:color-mix(in srgb,var(--mint) 65%,var(--text)) }
 .org-group-head::after { content:""; height:1px; background:var(--border); flex:1 }
-#aux-org .org-leader { width:min(100%,465px); max-width:100%; background:var(--mint); color:#101929; border:none; box-shadow:0 5px #55b892; border-radius:18px; padding:13px 16px }
-#aux-org .org-leader :is(.org-name,.org-leader-doing,.org-leader-waiting) { color:#101929 }
-#aux-org .org-badge { background:#101929; color:var(--mint) }
+#aux-org .org-leader { width:min(100%,465px); max-width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border); box-shadow:var(--shadow); border-radius:18px; padding:13px 16px }
+#aux-org .org-leader-head { flex-wrap:wrap }
+#aux-org .org-badge { background:transparent; color:var(--muted) }
+#aux-org .org-leader .avatar-status { width:12px; height:12px; border-width:2px }
+.ranking time { display:block; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums }
 #aux-org .org-member, .channel, .project-card, .credit-card { background:var(--surface); box-shadow:var(--shadow); border-radius:18px; min-width:0 }
 #aux-org .org-member-role { white-space:normal; overflow-wrap:anywhere }
 #aux-org .org-member-namerow { flex-wrap:wrap }
