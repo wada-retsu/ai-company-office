@@ -1,29 +1,30 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#10121c" media="(prefers-color-scheme: dark)">
   <title>AIカンパニー オフィス</title>
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="オフィス">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=20261218-noah">
+  <link rel="stylesheet" href="style.css?v=20261221-dashboard">
   <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
   <script>
     (function () {
       try {
         var t = localStorage.getItem('office-theme');
+        if (t === 'auto') document.documentElement.removeAttribute('data-theme');
         if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
       } catch (e) {}
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261221-org" defer></script>
+  <script src="app.js?v=20261221-dashboard" defer></script>
 </head>
 <body>
   <!-- アイコン: Material Symbols by Google (Apache License 2.0)。原本は icons/ 配下 -->
@@ -88,11 +89,12 @@
         <button id="nav-close" class="btn btn-ghost icon-btn side-close" type="button" aria-label="メニューを閉じる" title="メニューを閉じる"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
       </div>
       <nav class="side-tree" aria-label="オフィス">
+        <button class="side-action" type="button" data-office-panel="org">組織図</button>
         <button class="side-action" type="button" data-office-page="home">ホーム</button>
         <button class="side-action" type="button" data-office-page="projects">プロジェクト一覧</button>
         <button class="side-action" type="button" data-office-page="metrics">運用状況</button>
         <details class="project-tree" open><summary>プロジェクト</summary><div id="project-nav"></div></details>
-        <button class="side-action" type="button" data-office-panel="org">組織図</button>
+
         <button class="side-action" type="button" data-office-panel="credits">クレジット</button>
       </nav>
     </div>

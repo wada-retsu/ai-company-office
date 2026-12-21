@@ -461,24 +461,25 @@ function renderEmployees(changedSlug) {
     }
     return node;
   };
-  const orgGroups = [
-    { label: 'ChatGPT', kind: 'chatgpt', icon: ENGINE_ICONS.chatgpt, members: employees.filter((e) => !['claude', 'deepseek', 'gemini', 'grok', 'manus'].includes(engineKind(e.engine))).sort((a, b) => Number(b.slug === 'yui') - Number(a.slug === 'yui')) },
-    { label: 'Claude Code', kind: 'claude', icon: ENGINE_ICONS.claude, members: employees.filter((e) => engineKind(e.engine) === 'claude') },
-    { label: 'Gemini', kind: 'gemini', icon: ENGINE_ICONS.gemini, members: employees.filter((e) => engineKind(e.engine) === 'gemini') },
-    { label: 'DeepSeek', kind: 'deepseek', icon: ENGINE_ICONS.deepseek, members: employees.filter((e) => engineKind(e.engine) === 'deepseek') },
-    { label: 'Grok', kind: 'grok', icon: ENGINE_ICONS.grok, members: employees.filter((e) => engineKind(e.engine) === 'grok') },
-    { label: 'Manus', kind: 'manus', icon: ENGINE_ICONS.manus, members: employees.filter((e) => engineKind(e.engine) === 'manus') },
+  const teams = [
+    ['企画・運用', 'planning', ['yui', 'hazuki', 'minori', 'minju']],
+    ['制作・編集', 'production', ['fumi', 'aya', 'ritsu', 'diego', 'mei', 'rena', 'noah', 'amal']],
+    ['開発', 'development', ['nagi', 'takumi']],
   ];
+  const assigned = new Set(teams.flatMap(([, , ids]) => ids));
+  const orgGroups = teams.map(([label, kind, ids]) => ({
+    label, kind, members: ids.map(id => employees.find(e => e.slug === id)).filter(Boolean),
+  }));
+  orgGroups.push({ label: 'その他', kind: 'other', members: employees.filter(e => !assigned.has(e.slug)) });
   org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
     const box = document.createElement('div');
     box.className = 'org-group ' + g.kind;
     const head = document.createElement('div');
     head.className = 'org-group-head';
-    const ic = document.createElement('img');
-    ic.src = g.icon; ic.alt = ''; ic.width = 20; ic.height = 20;
+
     const lb = document.createElement('span');
     lb.textContent = `${g.label}（${g.members.length}人）`;
-    head.append(ic, lb);
+    head.append(lb);
     const gridEl = document.createElement('div');
     gridEl.className = 'org-group-grid';
     gridEl.replaceChildren(...g.members.map(buildTile));
@@ -1994,11 +1995,11 @@ function setupLogin() {
 
 /* ---------- テーマ（自動 → ライト → ダーク） ---------- */
 function setupTheme() {
-  const order = ['auto', 'light', 'dark'];
+  const order = ['dark', 'light', 'auto'];
   const icons = { auto: 'brightness_auto', light: 'light_mode', dark: 'dark_mode' };
   const labels = { auto: '自動', light: 'ライト', dark: 'ダーク' };
-  let current = 'auto';
-  try { current = localStorage.getItem('office-theme') || 'auto'; } catch (e) { /* noop */ }
+  let current = 'dark';
+  try { current = localStorage.getItem('office-theme') || 'dark'; } catch (e) { /* noop */ }
   if (!order.includes(current)) current = 'auto';
 
   const apply = () => {
@@ -2008,7 +2009,7 @@ function setupTheme() {
     $('#theme-toggle').setAttribute('aria-label', `テーマ切替（現在: ${labels[current]}）`);
     $('#theme-toggle').title = $('#theme-toggle').getAttribute('aria-label');
     try {
-      if (current === 'auto') localStorage.removeItem('office-theme');
+      if (current === 'auto') localStorage.setItem('office-theme', 'auto');
       else localStorage.setItem('office-theme', current);
     } catch (e) { /* noop */ }
   };
@@ -2538,35 +2539,66 @@ async function renderMetrics() {
     const response = await fetch('channels.json', { cache: 'no-store' });
     if (!response.ok) throw new Error();
     const data = await response.json();
+    const valid = n => Number.isSafeInteger(n) && n >= 0;
+    const count = n => valid(n) ? n.toLocaleString('ja-JP') : '未取得';
+    const sum = values => values.length && values.every(valid) ? values.reduce((a,b) => a+b, 0) : null;
+    const total = c => sum([...c.shorts, ...c.videos]);
+    const groups = [data.channels, ...[false, true].map(paused => data.channels.filter(c => c.paused === paused))];
+    const hero = node('div', '', 'channel-summary');
+    const filters = node('div', '', 'channel-filters');
     const grid = node('div', '', 'channel-grid');
-    const count = n => n == null ? '未取得' : n.toLocaleString('ja-JP');
-    for (const channel of data.channels) {
-      const { name, subscribers, shorts, videos, paused } = channel;
-      const views = [...shorts, ...videos];
-      const total = views.length && views.every(Number.isInteger) ? views.reduce((a,b) => a+b, 0) : null;
-      const card = node('article', '', 'channel');
-      const title = node('h3', name);
-      if (paused) title.append(node('span', '停止中', 'tl-chip'));
-      const stats = node('div', '', 'channel-stats');
-      for (const [label, value] of [['登録者', subscribers], ['総再生（公開分）', total], ['直近Shorts', shorts[0]]]) {
-        const stat = node('div', label);
-        stat.append(node('strong', count(value)));
-        stats.append(stat);
-      }
-      const pct = subscribers == null ? '未取得' : (subscribers / 10).toFixed(1) + '%';
-      card.append(title, stats, node('div', '登録目標 1,000人　' + pct, 'small'));
-      if (subscribers != null) {
-        const bar = document.createElement('progress');
-        bar.setAttribute('aria-label', name + ' 登録者数');
-        bar.max = 1000;
-        bar.value = subscribers;
-        card.append(bar);
-      }
-      card.append(node('div', '公開 ' + views.length + '本' + (videos.length ? '　直近の横動画 ' + count(videos[0]) + '回' : ''), 'muted small'));
-      grid.append(card);
+    function stat(label, value, caption) {
+      const el = node('div', label);
+      el.append(node('strong', count(value)));
+      if (caption) el.append(node('small', caption));
+      return el;
     }
-    box.replaceChildren(node('div', 'YouTube 公開値 · ' + data.updated, 'muted small'),
-      node('p', '総再生は公開動画の合計。収益化の視聴時間・有効Shorts再生数は未取得です。', 'small'), grid);
+    function channelCard(c) {
+      const card = node('article', '', 'channel');
+      card.style.setProperty('--tone', ['#83e8c1','#ffc263','#bbabff','#79d5ff'][data.channels.indexOf(c) % 4]);
+      const title = node('h3', c.name);
+      title.append(node('small', c.paused ? '休止中' : '運用中'));
+      const stats = node('div', '', 'channel-stats');
+      stats.append(stat('登録者', c.subscribers), stat('総再生（公開分）', total(c)), stat('直近Shorts', c.shorts[0]));
+      const details = node('details', '');
+      details.append(node('summary', '動画別の再生数　' + (c.shorts.length + c.videos.length) + '本'));
+      for (const [label, values] of [['Shorts', c.shorts], ['通常動画', c.videos]]) {
+        if (!values.length) continue;
+        const bars = node('div', '', 'view-bars');
+        const max = Math.max(1, ...values.filter(valid));
+        for (const v of values) {
+          const bar = node('span', '');
+          bar.style.height = (valid(v) ? v / max * 100 : 0) + '%';
+          bar.title = count(v);
+          bars.append(bar);
+        }
+        details.append(node('p', label + ' · ' + count(sum(values)) + '回'), bars, node('p', values.map(count).join(' ／ '), 'muted'));
+      }
+      if (valid(c.subscribers)) {
+        const bar = document.createElement('progress');
+        bar.max = 1000;
+        bar.value = c.subscribers;
+        bar.setAttribute('aria-label', c.name + ' 登録者目標');
+        details.append(node('small', c.subscribers >= 1000 ? '登録者目標 1,000人達成' : '登録者目標 1,000人まであと' + count(1000-c.subscribers) + '人'), bar);
+      }
+      card.append(title, stats, details);
+      return card;
+    }
+    function select(i) {
+      const list = groups[i];
+      const known = list.map(c => c.subscribers).filter(valid);
+      hero.replaceChildren(stat('公開分の総再生', sum(list.map(total)), list.length + 'チャンネル'),
+        stat('登録者合計（人）', sum(known), '取得済み ' + known.length + ' / ' + list.length + 'ch'));
+      Array.from(filters.children).forEach((button,j) => button.setAttribute('aria-pressed', String(i === j)));
+      grid.replaceChildren(...list.map(channelCard));
+      if (!list.length) grid.textContent = '該当するチャンネルはありません。';
+    }
+    ['すべて','運用中','休止中'].forEach((label,i) => {
+      filters.append(officeButton(label + ' ' + groups[i].length, () => select(i), 'btn'));
+    });
+    select(0);
+    box.replaceChildren(node('p', 'YouTube 公開値 · ' + data.updated, 'muted small'), hero, filters, grid,
+      node('p', '登録者合計は取得済みのみ。収益化の視聴時間・有効Shorts再生数は未取得です。', 'muted small'));
   } catch {
     box.textContent = '運用データ未取得。更新ボタンで再試行できます。';
   }
