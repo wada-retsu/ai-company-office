@@ -470,11 +470,25 @@ function renderEmployees(changedSlug) {
     ['制作・編集', 'production', ['fumi', 'aya', 'ritsu', 'diego', 'mei', 'rena', 'noah', 'amal']],
     ['開発', 'development', ['nagi', 'takumi']],
   ];
+  const labels = {chatgpt: 'ChatGPT', claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini', grok: 'Grok', manus: 'Manus', muse: 'Muse'};
+  const byEngine = new Map();
+  for (const employee of employees) {
+    const kind = engineKind(employee.engine) || employee.engine?.trim();
+    if (!kind) continue;
+    if (!byEngine.has(kind)) byEngine.set(kind, []);
+    byEngine.get(kind).push(employee);
+  }
+  const singles = [...byEngine].filter(([, members]) => members.length === 1);
+  const solo = new Set(singles.map(([, members]) => members[0]));
+  const staff = employees.filter(employee => !solo.has(employee));
   const assigned = new Set(teams.flatMap(([, , ids]) => ids));
   const orgGroups = teams.map(([label, kind, ids]) => ({
-    label, kind, members: ids.map(id => employees.find(e => e.slug === id)).filter(Boolean),
+    label, kind, members: ids.map(id => staff.find(e => e.slug === id)).filter(Boolean),
   }));
-  orgGroups.push({ label: 'その他', kind: 'other', members: employees.filter(e => !assigned.has(e.slug)) });
+  orgGroups.push({ label: 'その他', kind: 'other', members: staff.filter(e => !assigned.has(e.slug)) });
+  for (const [kind, members] of singles) {
+    orgGroups.push({ label: Object.hasOwn(labels, kind) ? labels[kind] : kind, kind: "solo", members });
+  }
   org.replaceChildren(...orgGroups.filter((g) => g.members.length).map((g) => {
     const box = document.createElement('div');
     box.className = 'org-group ' + g.kind;

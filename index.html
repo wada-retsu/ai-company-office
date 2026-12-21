@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="オフィス">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="stylesheet" href="style.css?v=20261221-dates">
+  <link rel="stylesheet" href="style.css?v=20261221-horizontal">
   <!-- テーマのチラつき防止：CSS適用前に保存済みテーマを反映 -->
   <script>
     (function () {
@@ -24,7 +24,7 @@
     })();
   </script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20261221-dates" defer></script>
+  <script src="app.js?v=20261221-horizontal" defer></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -222,7 +222,7 @@
         </ul>
       </div>
       <div class="org">
-        <div class="org-level">
+        <div class="org-level leaders">
           <div class="org-node org-leader" data-leader="retsu">
             <span class="avatar">
               <img src="assets/retsu-face.png" alt="" width="64" height="64">
@@ -231,9 +231,6 @@
             <span class="org-badge">社長</span>
             <span class="org-name">れつ</span>
           </div>
-        </div>
-        <div class="org-connector" aria-hidden="true"></div>
-        <div class="org-level leaders">
           <div class="org-node org-leader" data-leader="urara">
             <button class="avatar profile-trigger" type="button" aria-label="うららのプロフィールを開く">
               <img src="assets/urara-face.png" alt="うららの顔画像" width="64" height="64">

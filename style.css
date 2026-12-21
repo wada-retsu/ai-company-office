@@ -962,3 +962,21 @@ img[src="assets/retsu-face.png"] {
 .thumb img { width:100%; height:54px; object-fit:cover }
 .video-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; line-height:1.45 }
 @media(max-width:380px){ .rank-row { grid-template-columns:12px 52px minmax(0,1fr) auto; gap:5px } }
+
+#aux-org .org-level.leaders, #office-aux #org-members {
+  display:grid;
+  width:100%;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+#aux-org .org-level.leaders .org-leader { width:100%; min-width:0; }
+#org-members .org-group:not(.solo) { grid-column:1 / -1; }
+#aux-org .solo .org-group-grid { grid-template-columns:minmax(0,1fr); }
+#aux-org .solo .org-group-head { overflow-wrap:anywhere; gap:4px; }
+@media (max-width:600px) {
+  #aux-org .org-level.leaders .org-leader { padding:8px 4px; flex-direction:column; gap:4px; font-size:15px; }
+  #aux-org .org-leader-head { justify-content:center; gap:4px; }
+  #aux-org .org-leader-text { max-width:100%; text-align:center; }
+  #aux-org .org-leader .org-badge { padding:0; flex-basis:auto; }
+  #aux-org .solo .org-group-head { font-size:13px; }
+}
