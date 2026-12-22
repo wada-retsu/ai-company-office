@@ -970,15 +970,12 @@ img[src="assets/retsu-face.png"] {
   gap:8px;
 }
 #aux-org .org-level.leaders .org-leader { width:100%; min-width:0; }
-#org-members .org-group:not(.solo) { grid-column:1 / -1; }
-#aux-org .solo .org-group-grid { grid-template-columns:minmax(0,1fr); }
-#aux-org .solo .org-group-head { overflow-wrap:anywhere; gap:4px; }
+#org-members .org-group { grid-column:1 / -1; }
 @media (max-width:600px) {
   #aux-org .org-level.leaders .org-leader { padding:8px 4px; flex-direction:column; gap:4px; font-size:15px; }
   #aux-org .org-leader-head { justify-content:center; gap:4px; }
   #aux-org .org-leader-text { max-width:100%; text-align:center; }
   #aux-org .org-leader .org-badge { padding:0; flex-basis:auto; }
-  #aux-org .solo .org-group-head { font-size:13px; }
 }
 @media (max-width:375px) {
   .topbar { gap:4px; }

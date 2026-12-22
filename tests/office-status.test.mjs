@@ -156,6 +156,10 @@ async function open(width,height,initialEvents = events) {
   assert.ok(await page.evaluate(() => document.querySelector('#aux-org').getClientRects().length > 0));
   if (width === 390 && height === 844) {
     await page.evaluate(() => Promise.all([...document.querySelectorAll('#aux-org img')].filter(img => img.getBoundingClientRect().top < innerHeight && img.src).map(img => img.decode().catch(() => {}))));
+    for (const [slug, team] of Object.entries({mei:'production', rena:'production', amal:'production', noah:'planning'})) {
+      assert.deepEqual(await page.$$eval('#org-members [data-slug="' + slug + '"]',
+        tiles => tiles.map(tile => tile.closest('.org-group').classList[1])), [team], slug);
+    }
     for (const team of ['planning', 'production', 'development']) {
       const columns = await page.$eval('.org-group.' + team + ' .org-group-grid',
         grid => getComputedStyle(grid).gridTemplateColumns.split(' '));
