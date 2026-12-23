@@ -54,6 +54,7 @@ const ROSTER = [
   { slug: 'rena', name: 'レナ', role: '動画・長文解析担当', duties: '長尺動画の見どころ抽出、完成動画チェック、長文レビュー', engine: 'Gemini 4 Hydrogen（Antigravity CLI無料枠）', avatar: 'assets/avatars/12-rena-final-20261216.webp' },
   { slug: 'noah', name: 'ノア', role: 'Xリアルタイム検索＋Grok Imagine案出し担当', mbti: 'ENTP', engine: 'Grok', avatar: 'assets/avatars/noah-c.png' },
   { slug: 'amal', name: 'アマル', role: 'マルチモデル・クリエイティブ制作担当', mbti: 'ENTJ', engine: 'Manus', avatar: 'assets/avatars/amal-a.png' },
+  { slug: 'namazu', name: '鯰', aliases: ['なまず'], role: '台本の日本語チェック', duties: 'AIっぽい言い回しを指摘し、自然な話し言葉への書き換えを提案。結論が一文で伝わるかを判定。事実確認と面白さの最終判断は担当外', mbti: 'ESFP', engine: 'Sakana AI Namazu（Sakana Chat Web版・ログイン不要の無料枠のみ）', avatar: 'assets/avatars/namazu-face-a.webp' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
@@ -64,6 +65,7 @@ const LEADERS = [
 function engineKind(engine) {
   const s = String(engine || '').toLowerCase();
   if (s.includes('grok')) return 'grok';
+  if (s.includes('sakana')) return 'sakana';
   if (s.includes('manus')) return 'manus';
   if (s.includes('gemini')) return 'gemini';
   if (s.includes('deepseek')) return 'deepseek';
@@ -74,6 +76,7 @@ function engineKind(engine) {
 }
 const ENGINE_ICONS = {
   grok: 'icons/grok.svg', // https://grok.com/images/favicon.svg
+  sakana: 'icons/sakana.png', // https://sakana.ai/favicon.ico
   manus: 'icons/manus.svg', // https://manus.im/icon.svg
   gemini: 'icons/gemini.svg', // https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
   deepseek: 'icons/deepseek.png', // https://www.deepseek.com/favicon.ico
@@ -81,7 +84,7 @@ const ENGINE_ICONS = {
   claude: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-claude.svg',
   muse: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-muse.png',
 };
-const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse', deepseek: 'DeepSeek', gemini: 'Gemini', grok: 'Grok', manus: 'Manus' };
+const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse', deepseek: 'DeepSeek', gemini: 'Gemini', grok: 'Grok', manus: 'Manus', sakana: 'Sakana AI Namazu' };
 function setEngineBadge(avatarEl, engine) {
   const kind = engineKind(engine);
   let badge = avatarEl.querySelector('.engine-badge');
@@ -467,7 +470,7 @@ function renderEmployees(changedSlug) {
   };
   const teams = [
     ['企画・運用', 'planning', ['yui', 'hazuki', 'minori', 'minju', 'noah']],
-    ['制作・編集', 'production', ['fumi', 'aya', 'ritsu', 'diego', 'mei', 'rena', 'amal']],
+    ['制作・編集', 'production', ['fumi', 'aya', 'ritsu', 'diego', 'mei', 'rena', 'amal', 'namazu']],
     ['開発', 'development', ['nagi', 'takumi']],
   ];
   const assigned = new Set(teams.flatMap(([, , ids]) => ids));
@@ -667,6 +670,7 @@ function renderCredits(rows, statusRows) {
   cards.push(creditsCard('Gemini（レナ）', [], '無料枠・週次クォータ（上限未公表）'));
   cards.push(creditsCard('Grok（ノア）', [], '無料枠'));
   cards.push(creditsCard('Manus（アマル）', [['クレジット', '1,262']], '無料プラン・手動記録（2026-12-16時点）'));
+  cards.push(creditsCard('Sakana AI Namazu（鯰）', [], '無料枠・利用量制（上限未公表、24時間で回復）'));
   cards.push(creditsCard('Muse（うらら）', [], '使用量はアプリ側の表示のみのため、ここでは集計していません（「アプリで確認」）'));
   cards.push(creditsCard('ChatGPT Web（画像生成など）', [], '計測不可（APIで取得できないため）。目安は手動記録で管理'));
 
