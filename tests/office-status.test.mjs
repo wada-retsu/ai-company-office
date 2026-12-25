@@ -395,7 +395,13 @@ try {
   const refresh = await open(1440,1000);
   const queryCount = (count) => refresh.evaluate(count => Object.values(previewRefresh.queries).every(n => n === count), count);
   const idle = () => refresh.waitForSelector('#refresh-btn[aria-busy="false"]');
-  await check(refresh,'入室時の取得時刻を表示',() => document.querySelector('#last-fetched').textContent === '22:00更新');
+  const metricsUpdated = JSON.parse(await fs.readFile(path.join(root, 'channels.json'), 'utf8')).updated;
+  const headerText = '公開値 ' + metricsUpdated.slice(5, 10).replace('-', '/') + ' ' + metricsUpdated.slice(11, 16) + '取得';
+  await refresh.waitForFunction(text => document.querySelector('#last-fetched').textContent === text, {timeout:5000}, headerText);
+  await check(refresh,'ヘッダーは画面の読込時刻でなく公開値の取得日時を表示',(text) => {
+    const time = document.querySelector('#last-fetched');
+    return time.textContent === text && !time.classList.contains('stale') && time.title.includes('画面の読込: 2026/12/11 22:00');
+  }, headerText);
   assert.ok(await queryCount(1));
   await refresh.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'no-preference'}]);
   await refresh.evaluate(() => {
@@ -426,7 +432,7 @@ try {
     return card?.textContent.includes('再取得で反映した作業')
       && document.querySelector('#timeline').textContent.includes('再取得で反映した案件')
       && document.querySelector('#timeline').textContent.includes('取得中に届いた案件')
-      && document.querySelector('#last-fetched').textContent === '22:01更新'
+      && document.querySelector('#last-fetched').title.includes('画面の読込: 2026/12/11 22:01')
       && !button.disabled && getComputedStyle(button.querySelector('svg')).animationName === 'none';
   });
   await refresh.evaluate(() => {
@@ -458,7 +464,7 @@ try {
   await check(refresh,'focus単独の復帰で再取得。部分失敗時はエラーを出し成功時刻を維持',() =>
     Object.values(previewRefresh.queries).every(n => n === 4)
     && !document.querySelector('#data-error').hidden
-    && document.querySelector('#last-fetched').dateTime === '2026-12-11T13:01:30.000Z');
+    && document.querySelector('#last-fetched').title.includes('画面の読込: 2026/12/11 22:01:30'));
   await refresh.evaluate(() => previewRefresh.heartbeat('timeout'));
   await check(refresh,'ハートビートタイムアウトで再接続待ち',() => document.querySelector('#rt-status').title === '再接続待ち');
   await refresh.evaluate(() => {
@@ -477,9 +483,18 @@ try {
   await check(refresh,'再購読でリアルタイム表示に戻り、間引きを越えて取得',() =>
     Object.values(previewRefresh.queries).every(n => n === 5)
     && document.querySelector('#rt-status').dataset.state === 'live'
-    && document.querySelector('#last-fetched').textContent === '22:02更新');
+    && document.querySelector('#last-fetched').title.includes('画面の読込: 2026/12/11 22:02'));
   await refresh.evaluate(() => window.dispatchEvent(new Event('offline')));
   await check(refresh,'オフライン通知でリアルタイム表示を解除',() => document.querySelector('#rt-status').dataset.state === 'error');
+  // 公開値の取得から90分を超えたら「古い」と分かる表示にする
+  const staleAt = Date.parse(metricsUpdated.replace(' ', 'T').replace(' JST', ':00+09:00')) + 152 * 60_000;
+  await refresh.evaluate(ms => { previewRefresh.advance(ms - Date.now()); window.dispatchEvent(new Event('focus')); }, staleAt);
+  await refresh.waitForFunction(() => document.querySelector('#last-fetched').classList.contains('stale'), {timeout:5000});
+  await check(refresh,'取得から90分超の公開値はヘッダーと運用状況で古いと表示',(text) => {
+    const time = document.querySelector('#last-fetched');
+    return time.textContent === text && getComputedStyle(time).fontWeight === '700';
+  }, '⚠ 2時間前の公開値（' + metricsUpdated.slice(11, 16) + '取得）');
+  await refresh.screenshot({path:path.join(out,'shot-stale-header.png')});
 
   for (const [width,height,name] of [[1440,1000,'pc'],[390,844,'mobile']]) {
     const preview = await open(width,height);
@@ -488,7 +503,7 @@ try {
       return ['#last-fetched','#refresh-btn','#logout-btn'].every(selector => {
         const rect = document.querySelector(selector).getBoundingClientRect();
         return rect.width > 0 && rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
-      }) && document.querySelector('#last-fetched').textContent === '22:00更新'
+      }) && document.querySelector('#last-fetched').textContent.startsWith('公開値 ')
         && document.querySelector('.brand h1').scrollWidth === document.querySelector('.brand h1').clientWidth;
     });
     await preview.screenshot({path:path.join(out,'shot-679-'+name+'.png')});

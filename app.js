@@ -1784,18 +1784,15 @@ async function refreshOffice(source) {
     return;
   }
   if (source === 'resume' && performance.now() - lastRefreshAttempt < RESUME_REFRESH_INTERVAL) return;
+  if (source === 'resume') void renderMetrics();
 
   const refresh = { changes: [], reconnect: false };
   activeRefresh = refresh;
   setRefreshBusy(true);
   try {
     if (await loadAll(refresh) && activeRefresh === refresh) {
-      const fetched = new Date();
-      const time = $('#last-fetched');
-      time.dateTime = fetched.toISOString();
-      time.title = `最終取得: ${fetched.toLocaleString('ja-JP')}`;
-      time.textContent = `${formatTime(fetched)}更新`;
-      time.hidden = false;
+      officeFetchedAt = new Date();
+      renderFreshness();
     }
   } catch (error) {
     if (activeRefresh === refresh) {
@@ -2537,9 +2534,49 @@ main();
 
 let metricsPending = false;
 let metricsUpdated = '';
+let officeFetchedAt = null;
+let lastMetricsAttempt = -Infinity;
+// 毎時:28に取得→Pages反映。90分を超えたら取得が止まっていると見なす。
+const METRICS_STALE_MINUTES = 90;
+const METRICS_AUTO_RELOAD_MINUTES = 62;
+function metricsAgeMinutes() {
+  const at = Date.parse(metricsUpdated.replace(' ', 'T').replace(' JST', ':00+09:00'));
+  return Number.isFinite(at) ? Math.floor((Date.now() - at) / 60000) : null;
+}
+function formatAge(min) {
+  return min >= 1440 ? Math.floor(min / 1440) + '日' : min >= 60 ? Math.floor(min / 60) + '時間' : min + '分';
+}
+function renderFreshness() {
+  const time = $('#last-fetched');
+  if (!state.userId) return;
+  const age = metricsAgeMinutes();
+  const stale = age === null || age >= METRICS_STALE_MINUTES;
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Tokyo'}).format(new Date());
+  if (age === null) {
+    time.removeAttribute('datetime');
+    time.textContent = metricsPending ? '公開値 取得中' : '公開値 未取得';
+  } else {
+    time.dateTime = metricsUpdated.replace(' ', 'T').replace(' JST', ':00+09:00');
+    const when = (metricsUpdated.slice(0, 10) === today ? '' : metricsUpdated.slice(5, 10).replace('-', '/') + ' ') + metricsUpdated.slice(11, 16);
+    time.textContent = stale ? '⚠ ' + formatAge(age) + '前の公開値（' + when + '取得）' : '公開値 ' + when + '取得';
+  }
+  time.classList.toggle('stale', stale && !(age === null && metricsPending));
+  time.title = 'YouTube公開値の取得日時: ' + (metricsUpdated || '未取得')
+    + (stale && age !== null ? '（' + METRICS_STALE_MINUTES + '分以上前。毎時の取得が止まっている可能性）' : '')
+    + (officeFetchedAt ? '\n画面の読込: ' + officeFetchedAt.toLocaleString('ja-JP') : '');
+  time.hidden = false;
+}
+setInterval(() => {
+  if (!state.userId) return;
+  renderFreshness();
+  const age = metricsAgeMinutes();
+  if (document.visibilityState === 'visible' && (age === null || age >= METRICS_AUTO_RELOAD_MINUTES)
+    && performance.now() - lastMetricsAttempt > 5 * 60_000) void renderMetrics();
+}, 60_000);
 async function renderMetrics() {
   if (metricsPending) return;
   metricsPending = true;
+  lastMetricsAttempt = performance.now();
   const button = $('#metrics-refresh');
   button.disabled = true;
   button.textContent = '取得中…';
@@ -2692,14 +2729,20 @@ async function renderMetrics() {
       filters.append(officeButton(label + ' ' + groups[i].length, () => select(i), 'btn'));
     });
     select(Math.max(0, Array.from(box.querySelectorAll('.channel-filters button')).findIndex(b => b.getAttribute('aria-pressed') === 'true')));
-    box.replaceChildren(node('p', 'YouTube 公開値の取得日時　' + data.updated + ' ｜ 再読込で最新の保存値を確認します。集計対象は登録済み動画です。', 'muted small'), hero, filters, grid,
+    box.replaceChildren(node('p', 'YouTube 公開値の取得日時　' + data.updated + ' ｜ 毎時取得し、新しい公開動画も自動で追加します。再読込で最新の保存値を確認します。', 'muted small'), hero, filters, grid,
       node('p', '登録者合計は取得済みのみ。収益化の視聴時間・有効Shorts再生数は未取得です。', 'muted small'));
     metricsUpdated = data.updated;
+    const age = metricsAgeMinutes();
+    if (age !== null && age >= METRICS_STALE_MINUTES) {
+      box.firstElementChild.textContent = '⚠ 公開値が' + formatAge(age) + '前（' + data.updated + '）のままです。毎時の取得が止まっている可能性があります。';
+      box.firstElementChild.className = 'metrics-stale small';
+    }
   } catch {
     if (!metricsUpdated) box.textContent = '運用データ未取得。再読込してください。';
     else box.firstElementChild.textContent = '再読込に失敗しました。前回の公開値を表示中 · ' + metricsUpdated;
   } finally {
     metricsPending = false;
+    renderFreshness();
     button.disabled = false;
     button.textContent = '公開値を再読込';
   }

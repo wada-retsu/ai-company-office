@@ -115,7 +115,8 @@ h1, h2, h3, p { margin: 0; }
 .brand-sub { color: var(--muted); font-weight: 500; }
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
 .brand-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-#last-fetched { font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#last-fetched { font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#last-fetched.stale, .metrics-stale { color: var(--st-blocked); font-weight: 700; }
 #refresh-btn[aria-busy="true"] { opacity: .55; }
 @media (prefers-reduced-motion: no-preference) {
   #refresh-btn[aria-busy="true"] .icon { animation: office-refresh-spin .85s linear infinite; }
