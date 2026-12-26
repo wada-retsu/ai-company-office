@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-26 14:29 JST",
+  "updated": "2026-12-26 15:00 JST",
   "channels": [
     {
       "name": "いきもの雑学バラエティ",
@@ -7,7 +7,7 @@
       "paused": false,
       "shorts": [
         1163,
-        2606,
+        2570,
         1181,
         1262,
         1238,
@@ -56,7 +56,7 @@
         },
         {
           "date": "2026-12-26",
-          "views": 31140
+          "views": 31104
         }
       ],
       "items": [
@@ -180,6 +180,28 @@
           "thumbnail": "https://i.ytimg.com/vi/jIulon75jgI/hq720.jpg?sqp=-oaymwEjCOgCEMoBSFryq4qpAxUIARUAAAAAGAElAADIQj0AgKJDeAE=&rs=AOn4CLBxJ5R1Xi8oGOvVispFqpXtnguCkA",
           "publishedAt": "2026-12-19T01:00:19-08:00"
         }
+      ],
+      "likes": [
+        2,
+        12,
+        7,
+        9,
+        7,
+        9,
+        6,
+        14,
+        7,
+        3,
+        5,
+        6,
+        6,
+        15,
+        17,
+        11,
+        9,
+        13,
+        7,
+        1
       ]
     },
     {
@@ -353,6 +375,27 @@
           "thumbnail": "https://i.ytimg.com/vi/szcffv-Jn9A/oar1.jpg?sqp=-oaymwEkCJUDENAFSFqQAgHyq4qpAxMIARUAAAAAJQAAyEI9AICiQ3gB&rs=AOn4CLAYuaMi6G0jAIzxwwKBPTAeZeVgBA",
           "publishedAt": "2026-12-02T04:17:38-08:00"
         }
+      ],
+      "likes": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
       ]
     },
     {
@@ -360,20 +403,20 @@
       "subscribers": 18,
       "paused": false,
       "shorts": [
-        1712,
-        3360,
-        31871,
-        3029,
-        1437,
+        1721,
+        3429,
+        32530,
+        3043,
+        1440,
         1322,
         1285,
-        1463,
+        1464,
         4623,
         16
       ],
       "videos": [
-        5694,
-        4139,
+        5738,
+        4228,
         29,
         3101
       ],
@@ -404,7 +447,7 @@
         },
         {
           "date": "2026-12-26",
-          "views": 63081
+          "views": 63969
         }
       ],
       "items": [
@@ -492,6 +535,22 @@
           "thumbnail": "https://i.ytimg.com/vi/QECrJi4JrT4/hq720.jpg?sqp=-oaymwEjCOgCEMoBSFryq4qpAxUIARUAAAAAGAElAADIQj0AgKJDeAE=&rs=AOn4CLCS29RKAMlvKsciclp6VQsj_mbIMQ",
           "publishedAt": "2026-12-08T02:00:13-08:00"
         }
+      ],
+      "likes": [
+        32,
+        52,
+        641,
+        142,
+        30,
+        19,
+        6,
+        35,
+        51,
+        1,
+        67,
+        75,
+        2,
+        53
       ]
     },
     {
@@ -603,6 +662,18 @@
           "thumbnail": "https://i.ytimg.com/vi/aLTfZppZ_JE/hq720.jpg?sqp=-oaymwEnCOgCEMoBSFryq4qpAxkIARUAAAAAGAElAADIQj0AgKJDeAG4AvMY&rs=AOn4CLAmwB6mjh_p2SD24QQ1iDXKk_pdYg",
           "publishedAt": "2022-10-07T06:24:08-07:00"
         }
+      ],
+      "likes": [
+        0,
+        1,
+        1,
+        1,
+        2,
+        6,
+        2,
+        6,
+        2,
+        20
       ]
     }
   ]
