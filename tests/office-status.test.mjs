@@ -187,6 +187,13 @@ async function open(width,height,initialEvents = events) {
     assert.equal(await page.$$eval('.video-row[open] .video-growth .growth-bars', els => els.length), 2);
     await page.click('.paused-channels > summary');
     assert.ok(await page.$('.paused-channels[open] .channel'));
+    await page.click('.channel .ranking-sort button:nth-child(2)');
+    await page.click('#metrics-refresh');
+    await page.waitForFunction(() => !document.querySelector('#metrics-refresh').disabled, {timeout:5000});
+    await check(page, '公開値を再読込しても開いた行・休止中の枠・並べ替えを保つ', () =>
+      document.querySelectorAll('.video-row[open]').length === 1 && document.querySelector('.paused-channels').open
+      && document.querySelector('.channel .ranking-sort button:nth-child(2)').getAttribute('aria-pressed') === 'true');
+    await page.click('.channel .ranking-sort button:nth-child(1)');
     await shot(page,'breakdown');
     await page.click('[data-dest=projects]');
     assert.equal(await page.$$eval('.project-card', a=>a.length),6);

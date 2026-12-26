@@ -2534,6 +2534,8 @@ main();
 
 let metricsPending = false;
 let metricsUpdated = '';
+// 2026-12-26 匠: 再取得で描画し直しても、開いた行・畳みと並べ替えを保つ
+const metricsSort = new Map();
 let officeFetchedAt = null;
 let lastMetricsAttempt = -Infinity;
 // 毎時:28に取得→Pages反映。90分を超えたら取得が止まっていると見なす。
@@ -2715,6 +2717,7 @@ async function renderMetrics() {
       if (c.paused) {   // 休止中は数字だけ。動画一覧は畳む
         card.classList.add('compact');
         const more = node('details', '');
+        more.dataset.keep = 'paused-more:' + c.name;
         more.append(node('summary', '動画ごと・グラフを見る'), charts, ranking(c));
         card.append(title, stats, growthStats(c.items, channelDays(c)), more);
       } else card.append(title, stats, growthStats(c.items, channelDays(c)), charts, ranking(c));
@@ -2737,14 +2740,18 @@ async function renderMetrics() {
       const sorts = node('div', '', 'ranking-sort');
       const list = node('div', '');
       const draw = key => {
+        metricsSort.set(c.name, key);
+        const openNow = new Set([...list.querySelectorAll('details[open][data-keep]')].map(d => d.dataset.keep));
         Array.from(sorts.children).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === key)));
         const sorted = [...rows].sort(order[key]);
         const more = node('details', '', 'more');
+        more.dataset.keep = 'more:' + c.name;
         more.append(node('summary', '残りの' + (sorted.length - 3) + '本を見る'));
         list.replaceChildren(...sorted.slice(0, 3).map((v, i) => videoRow(v, i)));
         sorted.slice(3).forEach((v, i) => more.append(videoRow(v, i + 3)));
         if (sorted.length > 3) list.append(more);
         if (!sorted.length) list.append(node('p', '未取得'));
+        list.querySelectorAll('details[data-keep]').forEach(d => { if (openNow.has(d.dataset.keep)) d.open = true; });
       };
       for (const [key, label] of [['total', '累計順'], ['h24', '24時間の伸び順']]) {
         const b = officeButton(label, () => draw(key), 'btn');
@@ -2752,9 +2759,10 @@ async function renderMetrics() {
         sorts.append(b);
       }
       box.append(head, sorts, list);
-      draw('total');
+      draw(metricsSort.get(c.name) || 'total');
       function videoRow(v, i) {
         const wrap = node('details', '', 'video-row');
+        wrap.dataset.keep = 'video:' + c.name + ':' + v.id;
         const row = node('summary', '', 'rank-row');
         const thumb = node('span', '未取得', 'thumb');
         if (v.thumbnail?.startsWith('https://i.ytimg.com/')) {
@@ -2809,14 +2817,17 @@ async function renderMetrics() {
     overview.append(pair);
     grid.replaceChildren(...active.map(channelCard));
     const pausedBox = node('details', '', 'paused-channels');
+    pausedBox.dataset.keep = 'paused';
     pausedBox.append(node('summary', '休止中のチャンネル ' + paused.length + '　' + paused.map(c => c.name.replace(/（.+）/, '')).join('・')));
     const pausedGrid = node('div', '', 'channel-grid');
     pausedGrid.replaceChildren(...paused.map(channelCard));
     pausedBox.append(pausedGrid);
     const stamp = node('p', '', 'muted small metrics-stamp');
     stamp.append(node('strong', shown(data.updated) + ' 時点'), document.createTextNode('　YouTube 公開値は毎時00分に取得します（この回の取得 ' + data.updated.slice(11, 16) + '）｜集計対象は登録済み動画です。'));
+    const wasOpen = new Set([...box.querySelectorAll('details[open][data-keep]')].map(d => d.dataset.keep));
     box.replaceChildren(stamp, hero, overview, node('h3', '運用中 ' + active.length + 'チャンネル', 'group-title'), grid, pausedBox,
       node('p', '1時間ごと・1日ごとの伸びは毎時の取得値の差です（取得できなかった時間は空欄）。高評価は公開ページの値で、Studio の数と1〜2ずれることがあります。収益化の視聴時間・有効Shorts再生数は未取得です。', 'muted small'));
+    box.querySelectorAll('details[data-keep]').forEach(d => { if (wasOpen.has(d.dataset.keep)) d.open = true; });
     metricsUpdated = data.updated;
     const age = metricsAgeMinutes();
     if (age !== null && age >= METRICS_STALE_MINUTES) {
