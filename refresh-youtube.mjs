@@ -1,9 +1,17 @@
 import fs from 'node:fs';
 // 2026-12-25 匠: 登録済み動画の再生数だけでなく、チャンネルの Shorts／動画／ライブ タブから
 // 新しい公開動画を見つけて追加する（以前は一覧が固定で、新規公開が反映されなかった）。
+// 2026-12-26 匠: 高評価（likes）・休止中の印（paused）・毎時の記録 growth.json を追加。
+// 取得時刻は「開始時刻」で記録する（タスクは毎時00分起動 → updated は HH:00、画面は「HH:00 時点」）。
+const STARTED = new Date(Date.now()+9*3600000).toISOString().slice(0,16).replace('T',' ')+' JST';
 const data = JSON.parse(fs.readFileSync('channels.json'));
+const growth = fs.existsSync('growth.json') ? JSON.parse(fs.readFileSync('growth.json')) : {version:1, hours:[], days:[]};
+if (!Array.isArray(growth.hours) || !Array.isArray(growth.days)) throw Error('bad growth.json');
 const ids = ['UCuLrZUfoXb6ZILgeSLQJv_A','UCRswOyzraYbZwXElJK7WG9w','UCZklpt9Z2v3meKhoq4RY5yg','UCHQOzurZ66Zj7J6OmNOT6Cg'];
 const MAX_NEW_PER_CHANNEL = 30;
+// 休止中（2026-12-26 時点：MBTI・カップひろし）。channels.json に印が無い時だけ既定値を入れる
+const PAUSED_DEFAULT = [false, true, false, true];
+data.channels.forEach((c, i) => { if (typeof c.paused !== 'boolean') c.paused = PAUSED_DEFAULT[i]; });
 const log = line => { console.log(line); fs.appendFileSync('job.log', new Date(Date.now()+9*3600000).toISOString().slice(0,19) + ' ' + line + '\n'); };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const headers = {'Accept-Language':'en'};
@@ -16,7 +24,8 @@ async function get(url) {
       return await response.text();
     } catch(e) {
       if (attempt===2) throw e;
-      await sleep(1500);
+      // 429（アクセス過多）は長めに待つ
+      await sleep(e.message === '429' ? 20000 * (attempt + 1) : 1500);
     }
   }
 }
@@ -101,6 +110,7 @@ for (const [i,c] of data.channels.entries()) {
 const queue = [];
 for (const [i,c] of data.channels.entries()) {
   c.subscribers = null;
+  c.likes = c.items.map(() => null);
   c.items.forEach(({id}, j) => queue.push(async () => {
     for (let attempt=0; attempt<3; attempt++) {
       try {
@@ -112,20 +122,23 @@ for (const [i,c] of data.channels.entries()) {
         if (v?.videoId !== id || v.channelId !== ids[i] || !/^\d+$/.test(v.viewCount)) throw Error('Unverified video');
         if (j<c.shorts.length) c.shorts[j]=Number(v.viewCount);
         else c.videos[j-c.shorts.length]=Number(v.viewCount);
+        // 高評価：公開ページの microformat.likeCount（非表示設定なら無い → null）
+        const likes = player.microformat?.playerMicroformatRenderer?.likeCount;
+        c.likes[j] = /^\d+$/.test(likes || '') ? Number(likes) : null;
         const owner = html.split('"videoOwnerRenderer":{')[1]?.split('"subscribeButton":')[0]?.slice(0,12000);
         const sub = owner?.match(/"subscriberCountText":\{[^]{0,200}?"simpleText":"([\d,]+) subscribers?"/);
         if (sub && owner.includes(ids[i])) c.subscribers = Number(sub[1].replaceAll(',',''));
         return;
       } catch(e) {
         if (attempt===2) throw Error(id+' '+e.message.slice(0,80));
-        await sleep(1500);
+        await sleep(e.message === '429' ? 20000 * (attempt + 1) : 1500);
       }
     }
   }));
 }
 async function worker() { while(queue.length) await queue.shift()(); }
-await Promise.all(Array.from({length:4},worker));
-data.updated = new Date(Date.now()+9*3600000).toISOString().slice(0,16).replace('T',' ')+' JST';
+await Promise.all(Array.from({length:3},worker));
+data.updated = STARTED;
 const date = data.updated.slice(0,10);
 for (const c of data.channels) {
   if (![...c.shorts,...c.videos].every(Number.isSafeInteger)) throw Error('missing views ' + c.name);
@@ -133,4 +146,13 @@ for (const c of data.channels) {
   c.history = [...c.history.filter(p=>p.date!==date), {date, views}];
   console.log(date,c.name,c.items.length+'本',views,c.subscribers);
 }
+// 3) growth.json：この回の値を1枠（HH:00）として追記。直近72時間＋各日の最終取得を直近90日
+const snap = {t:data.updated.slice(0,13)+':00', at:data.updated, v:{}};
+for (const c of data.channels) [...c.shorts,...c.videos].forEach((n, i) => snap.v[c.items[i].id] = [n, c.likes[i]]);
+growth.version = 1;
+growth.hours = [...growth.hours.filter(h => h.t < snap.t), snap].slice(-72);
+growth.days = [...growth.days.filter(d => d.t.slice(0,10) < snap.t.slice(0,10)), snap].slice(-90);
+const likesGot = data.channels.reduce((a, c) => a + c.likes.filter(Number.isSafeInteger).length, 0);
+console.log('likes', likesGot, 'growth hours', growth.hours.length, 'days', growth.days.length, 'slot', snap.t);
+fs.writeFileSync('growth.json',JSON.stringify(growth)+'\n');
 fs.writeFileSync('channels.json',JSON.stringify(data,null,2)+'\n');

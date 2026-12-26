@@ -172,19 +172,21 @@ async function open(width,height,initialEvents = events) {
     assert.equal(await page.$$eval('.channel', cards => cards.length), 4);
     await shot(page,'metrics');
     const channels = JSON.parse(await fs.readFile(path.join(root, 'channels.json'), 'utf8')).channels;
-    for (const i of [1, 2, 0]) {
-      await page.click('.channel-filters button:nth-child(' + (i + 1) + ')');
-      const list = channels.filter(c => !i || c.paused === (i === 2));
-      const known = list.map(c => c.subscribers).filter(Number.isInteger);
-      const sum = a => a.length ? a.reduce((x,y) => x+y,0).toLocaleString('ja-JP') : '未取得';
-      assert.deepEqual(await page.$$eval('.channel-summary strong', els => els.map(el => el.textContent)),
-        [sum(list.flatMap(c => [...c.shorts,...c.videos])), sum(known)]);
-      assert.equal(await page.$$eval('.channel', els => els.length), list.length);
-    }
+    // 2026-12-26 匠: 運用中を上・休止中を畳んだ枠に分け、伸び（1時間・1日）と高評価を出す形に合わせた
+    const active = channels.filter(c => !c.paused), pausedList = channels.filter(c => c.paused);
+    assert.ok(active.length && pausedList.length, 'paused flag in channels.json');
+    const known = active.map(c => c.subscribers).filter(Number.isInteger);
+    const sum = a => a.filter(Number.isInteger).length ? a.filter(Number.isInteger).reduce((x,y) => x+y,0).toLocaleString('ja-JP') : '未取得';
+    assert.deepEqual(await page.$$eval('.channel-summary strong', els => els.map(el => el.textContent)),
+      [sum(active.flatMap(c => [...c.shorts,...c.videos])), sum(active.flatMap(c => c.likes || [])), sum(known)]);
+    assert.equal(await page.$$eval('.channel-grid > .channel', els => els.length), channels.length);
+    assert.equal(await page.$$eval('.paused-channels .channel', els => els.length), pausedList.length);
+    assert.equal(await page.$$eval('.growth-overview .growth-bars', els => els.length), 2);
     assert.equal(await page.$$eval('.rank-row', rows => rows.length), channels.reduce((n,c) => n+c.items.length,0));
-    assert.equal(await page.$$eval('.trend polyline', lines => lines.length), channels.length);
-    await page.click('.channel > details summary');
-    assert.ok(await page.$('.channel details[open] .view-bars'));
+    await page.click('.channel .video-row > summary');
+    assert.equal(await page.$$eval('.video-row[open] .video-growth .growth-bars', els => els.length), 2);
+    await page.click('.paused-channels > summary');
+    assert.ok(await page.$('.paused-channels[open] .channel'));
     await shot(page,'breakdown');
     await page.click('[data-dest=projects]');
     assert.equal(await page.$$eval('.project-card', a=>a.length),6);
@@ -396,7 +398,7 @@ try {
   const queryCount = (count) => refresh.evaluate(count => Object.values(previewRefresh.queries).every(n => n === count), count);
   const idle = () => refresh.waitForSelector('#refresh-btn[aria-busy="false"]');
   const metricsUpdated = JSON.parse(await fs.readFile(path.join(root, 'channels.json'), 'utf8')).updated;
-  const headerText = '公開値 ' + metricsUpdated.slice(5, 10).replace('-', '/') + ' ' + metricsUpdated.slice(11, 16) + '取得';
+  const headerText = '公開値 ' + metricsUpdated.slice(5, 10).replace('-', '/') + ' ' + metricsUpdated.slice(11, 13) + ':00取得';
   await refresh.waitForFunction(text => document.querySelector('#last-fetched').textContent === text, {timeout:5000}, headerText);
   await check(refresh,'ヘッダーは画面の読込時刻でなく公開値の取得日時を表示',(text) => {
     const time = document.querySelector('#last-fetched');
@@ -493,7 +495,7 @@ try {
   await check(refresh,'取得から90分超の公開値はヘッダーと運用状況で古いと表示',(text) => {
     const time = document.querySelector('#last-fetched');
     return time.textContent === text && getComputedStyle(time).fontWeight === '700';
-  }, '⚠ 2時間前の公開値（' + metricsUpdated.slice(11, 16) + '取得）');
+  }, '⚠ 2時間前の公開値（' + metricsUpdated.slice(11, 13) + ':00取得）');
   await refresh.screenshot({path:path.join(out,'shot-stale-header.png')});
 
   for (const [width,height,name] of [[1440,1000,'pc'],[390,844,'mobile']]) {

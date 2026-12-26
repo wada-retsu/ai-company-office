@@ -984,3 +984,52 @@ img[src="assets/retsu-face.png"] {
   .topbar-actions, .office-actions { gap:2px; }
   .brand-heading h1 { font-size:13px; }
 }
+
+/* 2026-12-26 匠: 伸び（1時間・1日）／高評価／休止中の分割 */
+.metrics-stamp strong { color:var(--text); font-size:15px; margin-right:4px }
+.channel-summary { flex-wrap:wrap }
+.growth-overview { margin:18px 0 6px; padding:14px 16px; border:1px solid var(--border); border-radius:14px; background:var(--surface); --tone:#79d5ff }
+.growth-overview h3, .group-title { margin:0 0 8px; font-size:15px }
+.group-title { margin:22px 0 10px }
+.growth-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:0 0 10px; font-size:12px; color:var(--muted) }
+.growth-stats > div { padding:8px 10px; border-radius:10px; background:color-mix(in srgb,var(--tone) 10%,transparent) }
+.growth-stats strong { display:block; white-space:nowrap; color:var(--text); font-size:clamp(16px,4.6vw,21px); font-variant-numeric:tabular-nums }
+.growth-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin-bottom:6px }
+.growth-chart { margin:0; padding:10px 12px; border-radius:12px; border:1px solid var(--border) }
+.growth-chart figcaption { display:flex; justify-content:space-between; font-size:12px; font-weight:700 }
+.growth-chart figcaption small, .growth-chart > small { color:var(--muted); font-weight:400; font-size:11px }
+.growth-bars { display:flex; align-items:end; gap:2px; height:70px; margin:8px 0 4px; border-bottom:1px solid var(--border) }
+.growth-bars span { flex:1; min-width:2px; background:var(--tone); border-radius:3px 3px 0 0 }
+.growth-bars span.partial { background:repeating-linear-gradient(135deg,var(--tone) 0 3px,color-mix(in srgb,var(--tone) 40%,transparent) 3px 6px) }
+.growth-bars span.gap { height:100%; background:none; border-left:1px dashed var(--border); border-radius:0 }
+.growth-bars span:hover { outline:2px solid var(--text) }
+.growth-axis { display:flex; justify-content:space-between; font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums }
+.ranking-head { display:flex; justify-content:space-between; align-items:baseline }
+.ranking-sort { display:flex; gap:6px; margin:8px 0 }
+.ranking-sort .btn { padding:5px 10px; font-size:11px; border-radius:14px }
+.ranking-sort .btn[aria-pressed="true"] { background:color-mix(in srgb,var(--tone) 30%,var(--surface)); }
+.channel .video-row > summary.rank-row { display:grid; grid-template-columns:14px 66px minmax(0,1fr); row-gap:4px; justify-content:stretch }
+.rank-nums { grid-column:3; display:flex; flex-wrap:wrap; gap:4px 10px; font-variant-numeric:tabular-nums; font-size:11px; color:var(--muted) }
+.rank-nums strong { color:var(--text); font-size:13px }
+.rank-nums > *::before { content:attr(data-k); font-weight:400; color:var(--muted); font-size:10px; margin-right:2px }
+.video-row > summary { list-style:none; cursor:pointer }
+.video-row > summary::-webkit-details-marker { display:none }
+.video-row > summary::after { content:none }
+.video-row[open] > summary { background:color-mix(in srgb,var(--tone) 9%,transparent) }
+.video-growth { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:6px 0 12px }
+.video-growth a { grid-column:1/-1; font-size:12px; color:inherit }
+.video-growth .growth-bars { height:44px }
+.paused-channels { margin-top:24px; padding:12px 14px; border:1px dashed var(--border); border-radius:14px; background:var(--surface-2) }
+.paused-channels > summary { cursor:pointer; font-weight:700; font-size:14px; color:var(--muted) }
+.paused-channels[open] > summary { margin-bottom:12px }
+.paused-channels .channel { opacity:.92 }
+@media(max-width:600px){
+  .channel .video-row > summary.rank-row { grid-template-columns:14px 52px minmax(0,1fr) }
+  .video-growth { grid-template-columns:1fr }
+}
+.growth-stats strong small { font-size:11px; font-weight:400; margin-left:1px }
+.channel.compact .channel-stats { margin:10px 0 }
+.paused-channels .channel-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)) }
+.channel .video-row > summary::after, .channel .video-row[open] > summary::after { content:none }
+.growth-stats > div { min-width:0; padding:8px }
+.growth-stats strong { font-size:clamp(15px,4.2vw,19px) }
