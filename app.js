@@ -39,18 +39,18 @@ const EVENT_FIELDS = {
 
 /* 既定の社員名簿（DBに名前・役割・MBTI・画像が無い場合もこの値で表示する） */
 const ROSTER = [
-  { slug: 'hazuki', name: '葉月', role: 'リサーチャー',     mbti: 'INTP', engine: 'GPT',         personality: '知的で落ち着いている。事実と出典にこだわり、数字の裏付けがない話は保留にする', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/01-hazuki.png' },
-  { slug: 'fumi',   name: '文',   role: '脚本ライター',     mbti: 'ENFP', engine: 'GPT',         personality: '明るく元気。アイデアが次々浮かび、場を盛り上げる', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/02-fumi-20261211.png' },
-  { slug: 'aya',    name: '蒼（旧・彩）', aliases: ['彩', '蒼', 'あおい'], role: 'イラストレーター', mbti: 'ISFP', engine: 'GPT',         personality: '柔らかく穏やか。感性が豊かで、見た目の心地よさを大切にする', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/03-aoi-final-20261211.png' },
-  { slug: 'ritsu',  name: '律',   role: '動画編集者',       mbti: 'ISTP', engine: 'Claude Code', personality: 'クールで職人気質。無駄な作業を嫌い、道具と工程を最適化する', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/04-ritsu-final-20261211.png' },
-  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', engine: 'Claude Code', personality: '真面目で几帳面。大きな構築を設計から堅実に進める', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
-  { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', engine: 'GPT',         personality: '親しみやすく面倒見がいい。全体の予定と抜け漏れに目が届く', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/06-minori-final-20261211.png' },
-  { slug: 'minju',  name: 'ミンジュ', role: '国内トレンド＆SNS担当', mbti: 'ENTP', engine: 'GPT', personality: 'テンポがよく、新しいもの好き。国内のSNSの空気を読むのが早く、思いついたらすぐ試したがる', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/07-minju-20261211.png' },
-  { slug: 'diego',  name: 'ディエゴ', role: '動画編集者', mbti: 'ESTP', engine: 'GPT', personality: '明るくて手が早い。まず作って見せて、直しながら良くするタイプ。テンポと勢いを大切にする', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/08-diego.png' },
+  { slug: 'hazuki', name: '葉月', role: 'リサーチャー',     mbti: 'INTP', engine: 'GPT',         personality: '知的で落ち着いている。事実と出典にこだわり、数字の裏付けがない話は保留にする', avatar: 'assets/avatars/01-hazuki.svg' },
+  { slug: 'fumi',   name: '文',   role: '脚本ライター',     mbti: 'ENFP', engine: 'GPT',         personality: '明るく元気。アイデアが次々浮かび、場を盛り上げる', avatar: 'assets/avatars/02-fumi-20261211.svg' },
+  { slug: 'aya',    name: '蒼（旧・彩）', aliases: ['彩', '蒼', 'あおい'], role: 'イラストレーター', mbti: 'ISFP', engine: 'GPT',         personality: '柔らかく穏やか。感性が豊かで、見た目の心地よさを大切にする', avatar: 'assets/avatars/03-aoi-final-20261211.svg' },
+  { slug: 'ritsu',  name: '律',   role: '動画編集者',       mbti: 'ISTP', engine: 'Claude Code', personality: 'クールで職人気質。無駄な作業を嫌い、道具と工程を最適化する', avatar: 'assets/avatars/04-ritsu-final-20261211.svg' },
+  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', engine: 'Claude Code', personality: '真面目で几帳面。大きな構築を設計から堅実に進める', avatar: 'assets/avatars/05-takumi.svg' },
+  { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', engine: 'GPT',         personality: '親しみやすく面倒見がいい。全体の予定と抜け漏れに目が届く', avatar: 'assets/avatars/06-minori-final-20261211.svg' },
+  { slug: 'minju',  name: 'ミンジュ', role: '国内トレンド＆SNS担当', mbti: 'ENTP', engine: 'GPT', personality: 'テンポがよく、新しいもの好き。国内のSNSの空気を読むのが早く、思いついたらすぐ試したがる', avatar: 'assets/avatars/07-minju-20261211.svg' },
+  { slug: 'diego',  name: 'ディエゴ', role: '動画編集者', mbti: 'ESTP', engine: 'GPT', personality: '明るくて手が早い。まず作って見せて、直しながら良くするタイプ。テンポと勢いを大切にする', avatar: 'assets/avatars/08-diego.svg' },
   // 既存社員の番号を維持するため、名簿には末尾で追加する。
-  { slug: 'yui', name: '結', role: '編集・統括', mbti: 'INTJ', engine: 'GPT', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui-final-20261211.png' },
-  { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'メインプログラマ', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/10-marina-final-20261211.png' },
-  { slug: 'mei', name: 'メイ', role: '動画編集者', mbti: 'INFJ', engine: 'DeepSeek', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/11-mei-final-20261215.png' },
+  { slug: 'yui', name: '結', role: '編集・統括', mbti: 'INTJ', engine: 'GPT', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'assets/avatars/09-yui-final-20261211.svg' },
+  { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'メインプログラマ', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'assets/avatars/10-marina-final-20261211.svg' },
+  { slug: 'mei', name: 'メイ', role: '動画編集者', mbti: 'INFJ', engine: 'DeepSeek', avatar: 'assets/avatars/11-mei-final-20261215.svg' },
   { slug: 'rena', name: 'レナ', role: '動画・長文解析担当', duties: '長尺動画の見どころ抽出、完成動画チェック、長文レビュー', engine: 'Gemini 4 Hydrogen（Antigravity CLI無料枠）', avatar: 'assets/avatars/12-rena-final-20261216.webp' },
   { slug: 'noah', name: 'ノア', role: 'Xリアルタイム検索＋Grok Imagine案出し担当', mbti: 'ENTP', engine: 'Grok', avatar: 'assets/avatars/noah-c.png' },
   { slug: 'amal', name: 'アマル', role: 'マルチモデル・クリエイティブ制作担当', mbti: 'ENTJ', engine: 'Manus', avatar: 'assets/avatars/amal-a.png' },
@@ -80,9 +80,9 @@ const ENGINE_ICONS = {
   manus: 'icons/manus.svg', // https://manus.im/icon.svg
   gemini: 'icons/gemini.svg', // https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
   deepseek: 'icons/deepseek.png', // https://www.deepseek.com/favicon.ico
-  chatgpt: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-chatgpt.svg',
-  claude: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-claude.svg',
-  muse: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/engine-muse.png',
+  chatgpt: 'assets/avatars/engine-chatgpt.svg',
+  claude: 'assets/avatars/engine-claude.svg',
+  muse: 'assets/avatars/engine-muse.svg',
 };
 const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse', deepseek: 'DeepSeek', gemini: 'Gemini', grok: 'Grok', manus: 'Manus', sakana: 'Sakana AI Namazu' };
 function setEngineBadge(avatarEl, engine) {
@@ -237,7 +237,15 @@ function formatTime(v) {
   return `${date} ${time}`;
 }
 
+// DBに残るSupabase StorageのアバターURLは、リポジトリ内assets/のローカル画像へ振り替える（egress対策）
+function localizeAvatar(src) {
+  if (!src) return src;
+  const m = String(src).match(/\/storage\/v1\/object\/public\/avatars\/([A-Za-z0-9._-]+)\.(png|jpg|jpeg)$/);
+  return m ? `assets/avatars/${m[1]}.svg` : src;
+}
+
 function setAvatar(el, src, name) {
+  src = localizeAvatar(src);
   const img = el.querySelector('img');
   const fb = el.querySelector('.avatar-fallback');
   fb.textContent = (name || '?').slice(0, 1);
@@ -1051,8 +1059,8 @@ function renderEventItem(ev, isNew) {
  * 返信は parent_id=起点ID。割当・進捗・成果も同じスレッドに戻る。
  */
 const CHAT_PARTNERS = {
-  yui: { name: '結', label: '結（案の相談）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/09-yui-final-20261211.png' },
-  takumi: { name: '匠', label: '匠（DM）', avatar: 'https://dylfcivhonwjtfpdeosb.supabase.co/storage/v1/object/public/avatars/05-takumi.png' },
+  yui: { name: '結', label: '結（案の相談）', avatar: 'assets/avatars/09-yui-final-20261211.svg' },
+  takumi: { name: '匠', label: '匠（DM）', avatar: 'assets/avatars/05-takumi.svg' },
 };
 function markedRootOf(ev, byKey) {
   let cur = ev;
@@ -2844,4 +2852,4 @@ async function renderMetrics() {
     button.textContent = '公開値を再読込';
   }
 }
-
+
