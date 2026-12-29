@@ -55,7 +55,7 @@ const ROSTER = [
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
   { slug: 'retsu', avatar: '', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
-  { slug: 'urara', name: 'うらら', role: '秘書', engine: 'Muse', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'assets/contact.svg' },
+  { slug: 'urara', name: 'うらら', role: '秘書', engine: 'Muse', aliases: ['manager', 'lead', '統括', '秘書'], avatar: '' },
 ];
 
 function engineKind(engine) {
@@ -193,7 +193,7 @@ function isLeaderRow(row) {
 // Keep the original roster indices and IDs for historical events and routing.
 const hiddenSeats = new Set(['retsu', 'urara', 'diego', 'takumi']);
 const toolLabels = new Map([
-  ['れつ', '社長'], ['retsu', '社長'], ['うらら', 'RETSU'], ['urara', 'RETSU'],
+  ['れつ', '社長'], ['retsu', '社長'], ['うらら', '窓口'], ['urara', '窓口'],
   ['匠', '旧開発担当'], ['takumi', '旧開発担当'], ['ディエゴ', '旧編集担当'], ['diego', '旧編集担当'],
   ['noah', 'Grok'], ['ノア', 'Grok'], ['rena', 'Gemini'], ['レナ', 'Gemini'],
   ['amal', 'Manus'], ['アマル', 'Manus'], ['namazu', 'Sakana AI'], ['鯰', 'Sakana AI'], ['なまず', 'Sakana AI'],
@@ -205,10 +205,10 @@ function toolForRow(row) {
   }
 }
 function toolText(text) {
-  return text.replace(/れつ|うらら|匠|ディエゴ|ノア|レナ|アマル|鯰|なまず|\b(?:urara|diego|takumi|noah|rena|amal|namazu)\b/gi, name => toolLabels.get(norm(name)));
+  return text.replace(/RETSU/g, "窓口").replace(/れつ|うらら|匠|ディエゴ|ノア|レナ|アマル|鯰|なまず|\b(?:urara|diego|takumi|noah|rena|amal|namazu)\b/gi, name => toolLabels.get(norm(name)));
 }
 function displayName(value) {
-  if (value === 'RETSU') return value;
+  if (value === 'RETSU') return '窓口';
   if (value === undefined || value === null || value === '') return '';
   const p = findPerson(value);
   return p ? toolText(p.name) : toolForRow(state.employeeRows.get(String(value)) || {}) || toolText(String(value));
@@ -318,89 +318,8 @@ function buildEmployees() {
   return [...list, ...extras].filter(p => !hiddenSeats.has(p.slug));
 }
 
-/* ---------- 統括（うらら）の状態 ---------- */
-/** company_employees から指定リーダー（slug）の行を探す。id 一致を優先し、無ければ slug/名前列で照合 */
-function findLeaderRow(slug) {
-  const leader = LEADERS.find((p) => p.slug === slug);
-  if (!leader) return null;
-  let fallback = null;
-  for (const row of state.employeeRows.values()) {
-    if (norm(row.id) === slug) return row;
-    if (!fallback && [...EMPLOYEE_FIELDS.key, ...EMPLOYEE_FIELDS.name].some((c) => {
-      const v = norm(row[c]);
-      return v && (v === leader.slug || v === norm(leader.name));
-    })) fallback = row;
-  }
-  return fallback;
-}
-
-/** 組織図のうららノードへ status / current_task / waiting_for を反映（行が無い・取得前は作業内容を出さない） */
-function renderLeaderStatus() {
-  for (const p of LEADERS) {
-    if (p.slug === 'retsu') continue;
-    renderLeaderStatusFor(p);
-  }
-}
-function renderLeaderStatusFor(p) {
-  const node = document.querySelector(`.org-leader[data-leader="${p.slug}"]`);
-  if (!node) return;
-  const doingEl = node.querySelector('.org-leader-doing');
-  const waitingEl = node.querySelector('.org-leader-waiting');
-  const row = findLeaderRow(p.slug);
-
-  let status = null;
-  let doingText = '';
-  let waitingText = '';
-  if (row) {
-    status = knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status)));
-    if (status === 'working') doingText = employeeDoing(row);
-    if (status === 'waiting') waitingText = displayName(String(pick(row, EMPLOYEE_FIELDS.waiting) ?? '').trim());
-  }
-
-  const pill = node.querySelector('.status-pill');
-  pill.hidden = !status;
-  pill.textContent = STATUS_LABELS[status] || '';
-  node.querySelector('.avatar-status').hidden = !status;
-  if (status) {
-    node.dataset.status = status;
-    node.title = `${toolText(p.name)}（${p.role}）: ${STATUS_LABELS[status]}`;
-  } else {
-    delete node.dataset.status;
-    node.removeAttribute('title');
-  }
-
-  if (doingEl) {
-    doingEl.textContent = doingText;
-    doingEl.title = doingText;
-    doingEl.hidden = !doingText;
-  }
-  if (waitingEl) {
-    const w = waitingText ? `待ち: ${waitingText}` : '';
-    waitingEl.textContent = w;
-    waitingEl.title = w;
-    waitingEl.hidden = !w;
-  }
-}
-
-function uraraProfile() {
-  const leader = LEADERS.find((person) => person.slug === 'urara');
-  const row = findLeaderRow(leader.slug) || {};
-  return {
-    ...leader,
-    name: 'RETSU',
-    avatar: leader.avatar,
-    mbti: pick(row, EMPLOYEE_FIELDS.mbti),
-    personality: toolText(pick(row, EMPLOYEE_FIELDS.personality) || ''),
-    status: knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))),
-    doing: employeeDoing(row),
-    waiting: pick(row, EMPLOYEE_FIELDS.waiting),
-    updated: pick(row, EMPLOYEE_FIELDS.updated),
-  };
-}
-
 function renderEmployees(changedSlug) {
   const employees = buildEmployees();
-  renderLeaderStatus();
 
   // 組織図（エンジン別の大きい枠に、横長タイルで社員を配置）
   const org = $('#org-members');
@@ -670,7 +589,6 @@ function renderCredits(rows, statusRows) {
   cards.push(creditsCard('Grok', [], '無料枠'));
   cards.push(creditsCard('Manus', [['クレジット', '1,262']], '無料プラン・手動記録（2026-12-16時点）'));
   cards.push(creditsCard('Sakana AI', [], '無料枠・利用量制（上限未公表、24時間で回復）'));
-  cards.push(creditsCard('Muse（RETSU）', [], '使用量はアプリ側の表示のみのため、ここでは集計していません（「アプリで確認」）'));
   cards.push(creditsCard('ChatGPT Web（画像生成など）', [], '計測不可（APIで取得できないため）。目安は手動記録で管理'));
 
   grid.replaceChildren(...cards);
@@ -689,7 +607,7 @@ function renderCredits(rows, statusRows) {
 
 /* ---------- 社員詳細（タップで開く） ---------- */
 function openDetail(slug) {
-  const e = slug === 'urara' ? uraraProfile() : buildEmployees().find((x) => x.slug === slug);
+  const e = buildEmployees().find((x) => x.slug === slug);
   if (!e) return;
   const overlay = $('#detail-overlay');
   const modal = overlay.querySelector('.modal');
@@ -732,7 +650,6 @@ function setupDetail() {
     const node = ev.target.closest('.org-member');
     if (node && node.dataset.slug) openDetail(node.dataset.slug);
   });
-  $('.org-leader[data-leader="urara"] .profile-trigger').addEventListener('click', () => openDetail('urara'));
   $('#detail-close').addEventListener('click', closeDetail);
   $('#detail-overlay').addEventListener('click', (ev) => {
     if (ev.target === ev.currentTarget) closeDetail();
@@ -960,7 +877,7 @@ function renderEventItem(ev, isNew) {
     actorName = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) ? 'メンバー' : s; // 識別番号そのままは出さない
   }
   const tlAv = makeAvatar(person && person.avatar, actorName);
-  const profileSlug = (!hiddenSeats.has(person?.slug) || person?.slug === 'urara') ? person?.slug : null;
+  const profileSlug = !hiddenSeats.has(person?.slug) ? person?.slug : null;
   const profileButton = () => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -1110,7 +1027,7 @@ function updateWaitingIndicator(el) {
     ? `受け付けました。${name}に届いています…（${elapsed}）`
     : sec < 600
       ? `受け付けました。${name}が考えています…（${elapsed}）`
-      : `受け付けていますが、返信が遅れています（${elapsed}）。続く場合はRETSUに伝えてください`;
+      : `受け付けていますが、返信が遅れています（${elapsed}）。続く場合は窓口に伝えてください`;
   el.replaceChildren(iconSvg('check'), document.createTextNode(` ${msg}`));
 }
 setInterval(() => {
@@ -1761,7 +1678,7 @@ async function loadAll(refresh) {
     state.eventIds = new Set(state.events.map(eventKey));
   }
 
-  showDataError(errors.length ? '一部のデータを読み込めませんでした。時間をおいて再読み込みしてください。続く場合はRETSUに伝えてください。' : '', errors.join(' / '));
+  showDataError(errors.length ? '一部のデータを読み込めませんでした。時間をおいて再読み込みしてください。続く場合は窓口に伝えてください。' : '', errors.join(' / '));
   renderEmployees();
   renderTimeline();
   loadCredits().catch((error) => console.warn('[credits]', error));
@@ -1917,17 +1834,6 @@ function unsubscribe() {
   setRtStatus('off');
 }
 
-/* 組織図リーダーノード（うらら）の顔画像：読み込み失敗時は頭文字表示（既存の .no-img 仕組みを再利用） */
-function setupLeaderAvatars() {
-  document.querySelectorAll('.org-leader[data-leader] .avatar').forEach((av) => {
-    const img = av.querySelector('img');
-    if (!img) return;
-    img.onerror = () => av.classList.add('no-img');
-    img.onload = () => av.classList.remove('no-img');
-    if (img.complete && img.naturalWidth === 0) av.classList.add('no-img');
-  });
-}
-setupLeaderAvatars();
 
 /* ---------- 画面切替・認証 ---------- */
 function enterOffice(session) {
@@ -2036,7 +1942,7 @@ const PROJECTS = [
     goal: '動物雑学Shortsで収益化の本命候補。全体目標「1チャンネル収益化→月1万円→月10万円」の主軸',
     position: '登録者4人、第1〜4話は各1,202〜1,346再生（Studio公式・2026-12-10取得）。毎日投稿中、新形式の第8話ホッキョクグマは本日18:00公開予約',
     blocker: '新形式を毎日18:00で継続するか、第8〜12話の5類型テストと判定基準の採用は社長確認待ち。素材は無料実写ストック中心（有料素材は買わない）',
-    owners: '葉月（競合調査）・ミンジュ（トレンド）・実（数値分析）・文（台本）・律（編集）・結（方針）・RETSU（運用・検収）。公開OKは社長',
+    owners: '葉月（競合調査）・ミンジュ（トレンド）・実（数値分析）・文（台本）・律（編集）・結（方針）・窓口（運用・検収）。公開OKは社長',
     keywords: ['いきもの', 'ホッキョクグマ', 'カピバラ', 'ikimono', 'VOICEVOX', '四国めたん'],
   },
   {
@@ -2044,7 +1950,7 @@ const PROJECTS = [
     goal: '16タイプ動物キャラのコメディShortsで収益化候補の1つ（YouTube先行、将来Instagram展開）',
     position: '登録者0人、過去28日で視聴48回、第1〜7話は各3〜20回（Studio・2026-12-10取得）。毎日19:00投稿、未投稿ストックあり',
     blocker: '再生が伸びておらずコメント獲得が課題。公式コメントのピン留めは認証制限のため一旦見送り決定済み',
-    owners: 'RETSU（台本・投稿OK取り・改善ループ）。毎回1点だけ変える改善運用',
+    owners: '窓口（台本・投稿OK取り・改善ループ）。毎回1点だけ変える改善運用',
     keywords: ['MBTI', 'ふわっと16タイプ', 'fuwa16types', '台本台帳'],
   },
   {
@@ -2052,7 +1958,7 @@ const PROJECTS = [
     goal: 'にじさんじ・鏑木ろこの切り抜きで収益化を目指す（ANYCOLOR切り抜き登録提出済み）',
     position: 'ep01公開済み、ep02横動画は12/12 19:00公開予約。Shorts月・水・金19:00、横動画土19:00、ストック各1本。登録者数・再生数の公式記録は取れない',
     blocker: 'SNS展開の担当範囲は選択待ち。完成動画は社長OK前には投稿しない',
-    owners: 'ChatGPT側（台本起こし・タイトル・サムネ）・律（制作）・ミンジュ（SNS）・RETSU（検収）・社長（最終OK）',
+    owners: 'ChatGPT側（台本起こし・タイトル・サムネ）・律（制作）・ミンジュ（SNS）・窓口（検収）・社長（最終OK）',
     keywords: ['ちょきちょき', '切り抜き', '鏑木ろこ', 'ろべりこ', 'chokichoki'],
   },
   {
@@ -2060,7 +1966,7 @@ const PROJECTS = [
     goal: '夫婦日常漫画でInstagramのフォロワー基盤を作る（創作・認知枠）',
     position: '直近作「スプーンだと食べるのが早い」は12/09に全体却下・未投稿で終了。未投稿候補が保留中。フォロワー数の公式記録は取れない',
     blocker: '次の題材選定が未定（候補：「最後の一口」ほか）。却下作は社長許可なしに復活させない',
-    owners: 'RETSU（構成・画像・キャプション）・社長（題材口述・最終OK）',
+    owners: '窓口（構成・画像・キャプション）・社長（題材口述・最終OK）',
     keywords: ['ざわ家', 'zawake', '夫婦漫画'],
   },
   {
@@ -2076,7 +1982,7 @@ const PROJECTS = [
     goal: '社長が目標を言うだけでチームが自律運転する基盤（全プロジェクトの実行速度を上げる土台）',
     position: 'オフィス画面稼働中。12/11に完了自動反映・相談/DM・プロジェクト可視化を本番反映。',
     blocker: '特になし（旧開発担当の残件は社長指示で整理中）',
-    owners: 'マリナ（画面・システム構築）・結（分解・割当）・RETSU（レビュー・集約）',
+    owners: 'マリナ（画面・システム構築）・結（分解・割当）・窓口（レビュー・集約）',
     keywords: ['オフィス', 'ディスパッチャー', '社内SNS', 'task.py', '完了自動反映'],
   },
 ];
@@ -2169,11 +2075,6 @@ function renderProjects() {
       if (e.status === 'working' && e.doing && projectOfText(e.doing)?.slug === proj.slug) {
         live.push(`${e.name}：${String(e.doing).replace(/（ほか\d+件）$/, '')}`);
       }
-    }
-    const leaderRow = findLeaderRow('urara');
-    if (leaderRow && knownStatus(normalizeStatus(pick(leaderRow, EMPLOYEE_FIELDS.status))) === 'working') {
-      const doing = employeeDoing(leaderRow);
-      if (doing && projectOfText(doing)?.slug === proj.slug) live.push(`RETSU：${doing}`);
     }
     addRow('いま動いている作業', live.length ? live.join('／') : 'なし（待機中）');
 

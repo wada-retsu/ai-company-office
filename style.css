@@ -178,22 +178,10 @@ h1, h2, h3, p { margin: 0; }
 /* ===== 組織図 ===== */
 .org { display: flex; flex-direction: column; align-items: center; }
 .org-level { display: flex; justify-content: center; }
-.org-level.leaders { gap: 14px; flex-wrap: wrap; }
-.org-connector { width: 2px; height: 18px; background: var(--border); }
-.org-node {
-  display: flex; align-items: center; gap: 8px;
-  background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px;
-  padding: 6px 14px 6px 6px;
-}
-.org-leader .org-name { font-weight: 700; }
-.org-badge {
-  font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent);
-  border-radius: 999px; padding: 2px 8px;
-}
 .org-members {
   position: relative;
   display: grid; grid-template-columns: 2fr 1fr; gap: 14px; align-items: start;
-  width: 100%; padding-top: 16px;
+  width: 100%;
 }
 .org-group.chatgpt .org-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .org-group.claude .org-group-grid, .org-group.deepseek .org-group-grid, .org-group.gemini .org-group-grid, .org-group.grok .org-group-grid, .org-group.manus .org-group-grid { grid-template-columns: minmax(0, 1fr); }
@@ -276,31 +264,6 @@ h1, h2, h3, p { margin: 0; }
   align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .05em;
   border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; color: var(--muted);
 }
-/* 組織図のリーダーノード（うらら）用：顔アイコンのサイズ調整のみ */
-.org-leader .avatar { width: 36px; height: 36px; }
-/* うららノード：名前・バッジの下に作業内容／待ちを縦並びで表示（れつのノードには影響しない） */
-.org-leader[data-leader="urara"] {
-  max-width: min(360px, 100%); min-width: 0;
-  border-radius: 22px; /* 2行になっても角が不自然にならないよう、pill より控えめな角丸 */
-  padding-right: 16px;
-}
-.org-leader-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.org-leader-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.org-leader-head .org-name { white-space: nowrap; }
-.org-leader-doing,
-.org-leader-waiting {
-  font-size: 11px; line-height: 1.35; word-break: break-word;
-  display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-}
-.org-leader-doing { color: var(--text); }
-.org-leader-waiting { color: color-mix(in srgb, var(--st-waiting) 55%, var(--muted)); animation: none; }
-/* 状態色：idle は通常表示のまま、working/waiting/blocked は社員タイルと同じ色付け */
-.org-leader[data-leader="urara"][data-status="working"],
-.org-leader[data-leader="urara"][data-status="waiting"],
-.org-leader[data-leader="urara"][data-status="blocked"] {
-  background: var(--st-bg); border-color: color-mix(in srgb, var(--st) 45%, transparent);
-}
 .status-pill {
   flex: none; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
   background: var(--st-bg); color: var(--text); border: 1px solid var(--st);
@@ -329,8 +292,7 @@ h1, h2, h3, p { margin: 0; }
   50%      { box-shadow: 0 0 18px 5px color-mix(in srgb, var(--st-working) 65%, transparent); }
 }
 .org-member[data-status="working"],
-.card[data-status="working"],
-.org-leader[data-leader="urara"][data-status="working"] {
+.card[data-status="working"] {
   /* 静止時（reduced-motion 時）にも残る、控えめなグロー */
   box-shadow: 0 0 12px 3px color-mix(in srgb, var(--st-working) 45%, transparent);
   animation: floaty 3s ease-in-out infinite, glowPulse 2s ease-in-out infinite;
@@ -341,8 +303,7 @@ h1, h2, h3, p { margin: 0; }
 }
 /* 作業中社員のアバター：既存のステータスリングに同色の光の輪を重ねる */
 .org-member[data-status="working"] .avatar,
-.card[data-status="working"] .avatar,
-.org-leader[data-leader="urara"][data-status="working"] .avatar {
+.card[data-status="working"] .avatar {
   box-shadow:
     0 0 0 3px var(--st-working),
     0 0 10px 4px color-mix(in srgb, var(--st-working) 55%, transparent);
@@ -378,8 +339,6 @@ h1, h2, h3, p { margin: 0; }
   .rt-label { display: none; }
   .staff-grid { grid-template-columns: minmax(0, 1fr); }
   .org-member .avatar { width: 38px; height: 38px; }
-  /* うららノード：画面幅に収め、作業内容は折り返し＋2行クランプではみ出さない */
-  .org-leader[data-leader="urara"] { max-width: 100%; }
 }
 
 
@@ -466,8 +425,7 @@ h1, h2, h3, p { margin: 0; }
   /* floaty・glowPulse を止める。working の静かなグロー（box-shadow）とアバターの光の輪は残る */
   .card.flash, .tl-item.new,
   .org-member[data-status="working"], .card[data-status="working"],
-  .card[data-status="working"].flash,
-  .org-leader[data-leader="urara"][data-status="working"] { animation: none; }
+  .card[data-status="working"].flash { animation: none; }
 }
 
 /* ===================================================================
@@ -894,10 +852,6 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
 #aux-org .org-group { background:transparent; border:none; padding:0; margin-top:12px }
 .org-group-head { color:color-mix(in srgb,var(--mint) 65%,var(--text)) }
 .org-group-head::after { content:""; height:1px; background:var(--border); flex:1 }
-#aux-org .org-leader { width:min(100%,465px); max-width:100%; background:var(--surface); color:var(--text); border:1px solid var(--border); box-shadow:var(--shadow); border-radius:18px; padding:13px 16px }
-#aux-org .org-leader-head { flex-wrap:wrap }
-#aux-org .org-badge { background:transparent; color:var(--muted) }
-#aux-org .org-leader .avatar-status { width:12px; height:12px; border-width:2px }
 .ranking time { display:block; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums }
 #aux-org .org-member, .channel, .project-card, .credit-card { background:var(--surface); box-shadow:var(--shadow); border-radius:18px; min-width:0 }
 #aux-org .org-member-role { white-space:normal; overflow-wrap:anywhere }
@@ -927,8 +881,6 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
   .channel { padding:12px }
   .channel-filters .btn { padding:7px 9px }
 }
-#aux-org .org-level:not(.org-members) { width:min(100%,465px) }
-#aux-org .org-leader { justify-content:center; font-size:18px }
 
 .channel { min-width:0; border-top:3px solid var(--tone) }
 .trend { display:grid; grid-template-columns:1fr auto; align-items:center; border-radius:12px; padding:10px 12px; background:color-mix(in srgb,var(--tone) 8%,transparent); font-size:12px; font-variant-numeric:tabular-nums }
@@ -947,21 +899,13 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
 .video-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; line-height:1.45 }
 @media(max-width:380px){ .rank-row { grid-template-columns:12px 52px minmax(0,1fr) auto; gap:5px } }
 
-#aux-org .org-level.leaders { display:grid; grid-template-columns:1fr; }
 #office-aux #org-members {
   display:grid;
   width:100%;
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:8px;
 }
-#aux-org .org-level.leaders .org-leader { width:100%; min-width:0; }
 #org-members .org-group { grid-column:1 / -1; }
-@media (max-width:600px) {
-  #aux-org .org-level.leaders .org-leader { padding:8px 4px; flex-direction:column; gap:4px; font-size:15px; }
-  #aux-org .org-leader-head { justify-content:center; gap:4px; }
-  #aux-org .org-leader-text { max-width:100%; text-align:center; }
-  #aux-org .org-leader .org-badge { padding:0; flex-basis:auto; }
-}
 @media (max-width:375px) {
   .topbar { gap:4px; }
   .topbar button.icon-btn { width:34px; min-width:34px; padding-inline:0; }
