@@ -43,10 +43,10 @@ const ROSTER = [
   { slug: 'fumi',   name: '文',   role: '脚本ライター',     mbti: 'ENFP', engine: 'GPT',         personality: '明るく元気。アイデアが次々浮かび、場を盛り上げる', avatar: 'assets/avatars/02-fumi-20261211.svg' },
   { slug: 'aya',    name: '蒼（旧・彩）', aliases: ['彩', '蒼', 'あおい'], role: 'イラストレーター', mbti: 'ISFP', engine: 'GPT',         personality: '柔らかく穏やか。感性が豊かで、見た目の心地よさを大切にする', avatar: 'assets/avatars/03-aoi-final-20261211.svg' },
   { slug: 'ritsu',  name: '律',   role: '動画編集者',       mbti: 'ISTP', engine: 'Claude Code', personality: 'クールで職人気質。無駄な作業を嫌い、道具と工程を最適化する', avatar: 'assets/avatars/04-ritsu-final-20261211.svg' },
-  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', engine: 'Claude Code', personality: '真面目で几帳面。大きな構築を設計から堅実に進める', avatar: 'assets/avatars/05-takumi.svg' },
+  { slug: 'takumi', name: '匠',   role: 'エンジニア',       mbti: 'ISTJ', engine: 'Claude Code', personality: '真面目で几帳面。大きな構築を設計から堅実に進める', avatar: '' },
   { slug: 'minori', name: '実',   role: '運用担当',         mbti: 'ESFJ', engine: 'GPT',         personality: '親しみやすく面倒見がいい。全体の予定と抜け漏れに目が届く', avatar: 'assets/avatars/06-minori-final-20261211.svg' },
   { slug: 'minju',  name: 'ミンジュ', role: '国内トレンド＆SNS担当', mbti: 'ENTP', engine: 'GPT', personality: 'テンポがよく、新しいもの好き。国内のSNSの空気を読むのが早く、思いついたらすぐ試したがる', avatar: 'assets/avatars/07-minju-20261211.svg' },
-  { slug: 'diego',  name: 'ディエゴ', role: '動画編集者', mbti: 'ESTP', engine: 'GPT', personality: '明るくて手が早い。まず作って見せて、直しながら良くするタイプ。テンポと勢いを大切にする', avatar: 'assets/avatars/08-diego.svg' },
+  { slug: 'diego',  name: 'ディエゴ', role: '動画編集者', mbti: 'ESTP', engine: 'GPT', personality: '明るくて手が早い。まず作って見せて、直しながら良くするタイプ。テンポと勢いを大切にする', avatar: '' },
   // 既存社員の番号を維持するため、名簿には末尾で追加する。
   { slug: 'yui', name: '結', role: '編集・統括', mbti: 'INTJ', engine: 'GPT', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'assets/avatars/09-yui-final-20261211.svg' },
   { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'メインプログラマ', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'assets/avatars/10-marina-final-20261211.svg' },
@@ -54,8 +54,8 @@ const ROSTER = [
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
-  { slug: 'retsu', avatar: 'assets/retsu-face.png', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
-  { slug: 'urara', name: 'うらら', role: '秘書', engine: 'Muse', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'assets/urara-face.png' },
+  { slug: 'retsu', avatar: '', name: 'れつ', role: '社長', aliases: ['ceo', 'president', '社長'] },
+  { slug: 'urara', name: 'うらら', role: '秘書', engine: 'Muse', aliases: ['manager', 'lead', '統括', '秘書'], avatar: 'assets/contact.svg' },
 ];
 
 function engineKind(engine) {
@@ -190,7 +190,11 @@ function isLeaderRow(row) {
 }
 
 // Keep employee IDs and event routing intact. Only presentation uses tool names.
+// Keep the original roster indices and IDs for historical events and routing.
+const hiddenSeats = new Set(['retsu', 'urara', 'diego', 'takumi']);
 const toolLabels = new Map([
+  ['れつ', '社長'], ['retsu', '社長'], ['うらら', 'RETSU'], ['urara', 'RETSU'],
+  ['匠', '旧開発担当'], ['takumi', '旧開発担当'], ['ディエゴ', '旧編集担当'], ['diego', '旧編集担当'],
   ['noah', 'Grok'], ['ノア', 'Grok'], ['rena', 'Gemini'], ['レナ', 'Gemini'],
   ['amal', 'Manus'], ['アマル', 'Manus'], ['namazu', 'Sakana AI'], ['鯰', 'Sakana AI'], ['なまず', 'Sakana AI'],
 ]);
@@ -201,12 +205,13 @@ function toolForRow(row) {
   }
 }
 function toolText(text) {
-  return text.replace(/ノア|レナ|アマル|鯰|なまず|\b(?:noah|rena|amal|namazu)\b/gi, name => toolLabels.get(norm(name)));
+  return text.replace(/れつ|うらら|匠|ディエゴ|ノア|レナ|アマル|鯰|なまず|\b(?:urara|diego|takumi|noah|rena|amal|namazu)\b/gi, name => toolLabels.get(norm(name)));
 }
 function displayName(value) {
+  if (value === 'RETSU') return value;
   if (value === undefined || value === null || value === '') return '';
   const p = findPerson(value);
-  return p ? p.name : toolForRow(state.employeeRows.get(String(value)) || {}) || toolText(String(value));
+  return p ? toolText(p.name) : toolForRow(state.employeeRows.get(String(value)) || {}) || toolText(String(value));
 }
 
 function formatTime(v) {
@@ -310,7 +315,7 @@ function buildEmployees() {
       });
     }
   }
-  return [...list, ...extras];
+  return [...list, ...extras].filter(p => !hiddenSeats.has(p.slug));
 }
 
 /* ---------- 統括（うらら）の状態 ---------- */
@@ -358,7 +363,7 @@ function renderLeaderStatusFor(p) {
   node.querySelector('.avatar-status').hidden = !status;
   if (status) {
     node.dataset.status = status;
-    node.title = `${p.name}（${p.role}）: ${STATUS_LABELS[status]}`;
+    node.title = `${toolText(p.name)}（${p.role}）: ${STATUS_LABELS[status]}`;
   } else {
     delete node.dataset.status;
     node.removeAttribute('title');
@@ -382,10 +387,10 @@ function uraraProfile() {
   const row = findLeaderRow(leader.slug) || {};
   return {
     ...leader,
-    name: pick(row, EMPLOYEE_FIELDS.name) || leader.name,
+    name: 'RETSU',
     avatar: leader.avatar,
     mbti: pick(row, EMPLOYEE_FIELDS.mbti),
-    personality: pick(row, EMPLOYEE_FIELDS.personality),
+    personality: toolText(pick(row, EMPLOYEE_FIELDS.personality) || ''),
     status: knownStatus(normalizeStatus(pick(row, EMPLOYEE_FIELDS.status))),
     doing: employeeDoing(row),
     waiting: pick(row, EMPLOYEE_FIELDS.waiting),
@@ -465,8 +470,8 @@ function renderEmployees(changedSlug) {
   };
   const teams = [
     ['企画・運用', 'planning', ['yui', 'hazuki', 'minori', 'minju']],
-    ['制作・編集', 'production', ['fumi', 'aya', 'ritsu', 'diego', 'mei']],
-    ['開発', 'development', ['nagi', 'takumi']],
+    ['制作・編集', 'production', ['fumi', 'aya', 'ritsu', 'mei']],
+    ['開発', 'development', ['nagi']],
   ];
   const assigned = new Set(teams.flatMap(([, , ids]) => ids));
   const orgGroups = teams.map(([label, kind, ids]) => ({
@@ -623,7 +628,7 @@ function renderCredits(rows, statusRows) {
   const cards = [];
   const ccW = sum('claude-code', weekStart);
   const ccM = sum('claude-code', monthStart);
-  const ccCard = creditsCard('Claude Code（匠・律）', [
+  const ccCard = creditsCard('Claude Code', [
     ['今週', `${fmtCompact.format(ccW.total)} トークン`],
     ['今月', `${fmtCompact.format(ccM.total)} トークン`],
     ['今月の出力', fmtCompact.format(ccM.output)],
@@ -638,7 +643,7 @@ function renderCredits(rows, statusRows) {
 
   const cxW = sum('codex', weekStart);
   const cxM = sum('codex', monthStart);
-  const codexCard = creditsCard('ChatGPT・Codex（結・葉月・文・蒼・実・ミンジュ・ディエゴ・マリナ）', [
+  const codexCard = creditsCard('ChatGPT・Codex', [
     ['今週', `${fmtCompact.format(cxW.total)} トークン`],
     ['今月', `${fmtCompact.format(cxM.total)} トークン`],
     ['今月の出力', fmtCompact.format(cxM.output)],
@@ -665,7 +670,7 @@ function renderCredits(rows, statusRows) {
   cards.push(creditsCard('Grok', [], '無料枠'));
   cards.push(creditsCard('Manus', [['クレジット', '1,262']], '無料プラン・手動記録（2026-12-16時点）'));
   cards.push(creditsCard('Sakana AI', [], '無料枠・利用量制（上限未公表、24時間で回復）'));
-  cards.push(creditsCard('Muse（うらら）', [], '使用量はアプリ側の表示のみのため、ここでは集計していません（「アプリで確認」）'));
+  cards.push(creditsCard('Muse（RETSU）', [], '使用量はアプリ側の表示のみのため、ここでは集計していません（「アプリで確認」）'));
   cards.push(creditsCard('ChatGPT Web（画像生成など）', [], '計測不可（APIで取得できないため）。目安は手動記録で管理'));
 
   grid.replaceChildren(...cards);
@@ -949,13 +954,13 @@ function renderEventItem(ev, isNew) {
   const person = findPerson(actorRaw) || (actorKey && buildEmployees().find((employee) =>
     norm(employee.slug) === actorKey || norm(employee.name) === actorKey || norm(employee.slug) === dbActorKey));
   let actorName = 'システム';
-  if (person) actorName = person.name;
+  if (person) actorName = toolText(person.name);
   else if (actorRaw !== undefined) {
     const s = displayName(actorRaw);
     actorName = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) ? 'メンバー' : s; // 識別番号そのままは出さない
   }
   const tlAv = makeAvatar(person && person.avatar, actorName);
-  const profileSlug = person?.slug !== 'retsu' ? person?.slug : null;
+  const profileSlug = (!hiddenSeats.has(person?.slug) || person?.slug === 'urara') ? person?.slug : null;
   const profileButton = () => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -1046,7 +1051,7 @@ function renderEventItem(ev, isNew) {
  */
 const CHAT_PARTNERS = {
   yui: { name: '結', label: '結（案の相談）', avatar: 'assets/avatars/09-yui-final-20261211.svg' },
-  takumi: { name: '匠', label: '匠（DM）', avatar: 'assets/avatars/05-takumi.svg' },
+  takumi: { name: '旧開発担当', label: '旧開発担当（DM）', avatar: '' },
 };
 function markedRootOf(ev, byKey) {
   let cur = ev;
@@ -1105,7 +1110,7 @@ function updateWaitingIndicator(el) {
     ? `受け付けました。${name}に届いています…（${elapsed}）`
     : sec < 600
       ? `受け付けました。${name}が考えています…（${elapsed}）`
-      : `受け付けていますが、返信が遅れています（${elapsed}）。続く場合はうららに伝えてください`;
+      : `受け付けていますが、返信が遅れています（${elapsed}）。続く場合はRETSUに伝えてください`;
   el.replaceChildren(iconSvg('check'), document.createTextNode(` ${msg}`));
 }
 setInterval(() => {
@@ -1756,7 +1761,7 @@ async function loadAll(refresh) {
     state.eventIds = new Set(state.events.map(eventKey));
   }
 
-  showDataError(errors.length ? '一部のデータを読み込めませんでした。時間をおいて再読み込みしてください。続く場合はうららに伝えてください。' : '', errors.join(' / '));
+  showDataError(errors.length ? '一部のデータを読み込めませんでした。時間をおいて再読み込みしてください。続く場合はRETSUに伝えてください。' : '', errors.join(' / '));
   renderEmployees();
   renderTimeline();
   loadCredits().catch((error) => console.warn('[credits]', error));
@@ -2031,7 +2036,7 @@ const PROJECTS = [
     goal: '動物雑学Shortsで収益化の本命候補。全体目標「1チャンネル収益化→月1万円→月10万円」の主軸',
     position: '登録者4人、第1〜4話は各1,202〜1,346再生（Studio公式・2026-12-10取得）。毎日投稿中、新形式の第8話ホッキョクグマは本日18:00公開予約',
     blocker: '新形式を毎日18:00で継続するか、第8〜12話の5類型テストと判定基準の採用は社長確認待ち。素材は無料実写ストック中心（有料素材は買わない）',
-    owners: '葉月（競合調査）・ミンジュ（トレンド）・実（数値分析）・文（台本）・律（編集）・結（方針）・うらら（運用・検収）。公開OKは社長',
+    owners: '葉月（競合調査）・ミンジュ（トレンド）・実（数値分析）・文（台本）・律（編集）・結（方針）・RETSU（運用・検収）。公開OKは社長',
     keywords: ['いきもの', 'ホッキョクグマ', 'カピバラ', 'ikimono', 'VOICEVOX', '四国めたん'],
   },
   {
@@ -2039,7 +2044,7 @@ const PROJECTS = [
     goal: '16タイプ動物キャラのコメディShortsで収益化候補の1つ（YouTube先行、将来Instagram展開）',
     position: '登録者0人、過去28日で視聴48回、第1〜7話は各3〜20回（Studio・2026-12-10取得）。毎日19:00投稿、未投稿ストックあり',
     blocker: '再生が伸びておらずコメント獲得が課題。公式コメントのピン留めは認証制限のため一旦見送り決定済み',
-    owners: 'うらら（台本・投稿OK取り・改善ループ）。毎回1点だけ変える改善運用',
+    owners: 'RETSU（台本・投稿OK取り・改善ループ）。毎回1点だけ変える改善運用',
     keywords: ['MBTI', 'ふわっと16タイプ', 'fuwa16types', '台本台帳'],
   },
   {
@@ -2047,7 +2052,7 @@ const PROJECTS = [
     goal: 'にじさんじ・鏑木ろこの切り抜きで収益化を目指す（ANYCOLOR切り抜き登録提出済み）',
     position: 'ep01公開済み、ep02横動画は12/12 19:00公開予約。Shorts月・水・金19:00、横動画土19:00、ストック各1本。登録者数・再生数の公式記録は取れない',
     blocker: 'SNS展開の担当範囲は選択待ち。完成動画は社長OK前には投稿しない',
-    owners: 'ChatGPT側（台本起こし・タイトル・サムネ）・律（制作）・ミンジュ（SNS）・うらら（検収）・社長（最終OK）',
+    owners: 'ChatGPT側（台本起こし・タイトル・サムネ）・律（制作）・ミンジュ（SNS）・RETSU（検収）・社長（最終OK）',
     keywords: ['ちょきちょき', '切り抜き', '鏑木ろこ', 'ろべりこ', 'chokichoki'],
   },
   {
@@ -2055,7 +2060,7 @@ const PROJECTS = [
     goal: '夫婦日常漫画でInstagramのフォロワー基盤を作る（創作・認知枠）',
     position: '直近作「スプーンだと食べるのが早い」は12/09に全体却下・未投稿で終了。未投稿候補が保留中。フォロワー数の公式記録は取れない',
     blocker: '次の題材選定が未定（候補：「最後の一口」ほか）。却下作は社長許可なしに復活させない',
-    owners: 'うらら（構成・画像・キャプション）・社長（題材口述・最終OK）',
+    owners: 'RETSU（構成・画像・キャプション）・社長（題材口述・最終OK）',
     keywords: ['ざわ家', 'zawake', '夫婦漫画'],
   },
   {
@@ -2070,8 +2075,8 @@ const PROJECTS = [
     slug: 'office', name: 'オフィス改善（社内オフィス・基盤）', status: '進行中', asOf: '2026-12-11',
     goal: '社長が目標を言うだけでチームが自律運転する基盤（全プロジェクトの実行速度を上げる土台）',
     position: 'オフィス画面稼働中。12/11に完了自動反映・相談/DM・プロジェクト可視化を本番反映。',
-    blocker: '特になし（匠の残件は社長指示で整理中）',
-    owners: '匠（画面・システム構築）・結（分解・割当）・うらら（レビュー・集約）',
+    blocker: '特になし（旧開発担当の残件は社長指示で整理中）',
+    owners: 'マリナ（画面・システム構築）・結（分解・割当）・RETSU（レビュー・集約）',
     keywords: ['オフィス', 'ディスパッチャー', '社内SNS', 'task.py', '完了自動反映'],
   },
 ];
@@ -2099,11 +2104,11 @@ function buildPjThreads() {
   return list;
 }
 const projectBrief = {
-  ikimono: ['#409b75', '毎日投稿・5形式を検討', '投稿時刻とテスト方針を決める', 'れつ待ち'],
+  ikimono: ['#409b75', '毎日投稿・5形式を検討', '投稿時刻とテスト方針を決める', '社長待ち'],
   mbti: ['#a378db', '直近28日で48再生', '改善点を1つに絞って投稿する', '待ちなし'],
   chokichoki: ['#e38745', '第1話公開・第2話予約済み', 'SNSの担当範囲を決める', '担当選択待ち'],
   zawake: ['#de7395', '前作は見送り', '次の漫画の題材を選ぶ', '題材未定'],
-  'sns-note': ['#389ac3', '記事3案を試作済み', '会社員の実践記で進めるか決める', 'れつ待ち'],
+  'sns-note': ['#389ac3', '記事3案を試作済み', '会社員の実践記で進めるか決める', '社長待ち'],
   office: ['#647de0', '完了の自動反映が稼働', '残件を整理する', '待ちなし'],
 };
 
@@ -2135,7 +2140,7 @@ function renderProjects() {
     const brief = document.createElement('strong');
     brief.textContent = now;
     const badge = document.createElement('span');
-    badge.className = wait === 'れつ待ち' ? 'decision' : 'muted small';
+    badge.className = wait === '社長待ち' ? 'decision' : 'muted small';
     badge.textContent = wait;
     const action = document.createElement('p');
     action.textContent = '次 → ' + next;
@@ -2168,7 +2173,7 @@ function renderProjects() {
     const leaderRow = findLeaderRow('urara');
     if (leaderRow && knownStatus(normalizeStatus(pick(leaderRow, EMPLOYEE_FIELDS.status))) === 'working') {
       const doing = employeeDoing(leaderRow);
-      if (doing && projectOfText(doing)?.slug === proj.slug) live.push(`うらら：${doing}`);
+      if (doing && projectOfText(doing)?.slug === proj.slug) live.push(`RETSU：${doing}`);
     }
     addRow('いま動いている作業', live.length ? live.join('／') : 'なし（待機中）');
 
@@ -2238,7 +2243,7 @@ function renderProjects() {
 
 function sideActorName(ev) {
   const p = findPerson(pick(ev, EVENT_FIELDS.actor));
-  return p ? p.name : displayName(pick(ev, EVENT_FIELDS.actor)) || '';
+  return p ? toolText(p.name) : displayName(pick(ev, EVENT_FIELDS.actor)) || '';
 }
 function prefersReducedMotion() {
   return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
