@@ -250,7 +250,7 @@ h1, h2, h3, p { margin: 0; }
   position: absolute; inset: 0; display: none; place-items: center;
   border-radius: 50%; font-weight: 700; font-size: 1.4em; color: var(--muted);
 }
-.avatar.no-img img:not(.engine-badge) { display: none; }
+.avatar.no-img img { display: none; }
 .avatar.no-img .avatar-fallback { display: grid; }
 .avatar-status {
   position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; border-radius: 50%;
@@ -276,16 +276,8 @@ h1, h2, h3, p { margin: 0; }
   align-self: flex-start; font-size: 11px; font-weight: 700; letter-spacing: .05em;
   border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; color: var(--muted);
 }
-.avatar img.engine-badge {
-  position: absolute; top: -4px; left: -4px; z-index: 2;
-  width: 24px; height: 24px; border-radius: 0; object-fit: contain;
-  background: transparent;
-  filter: drop-shadow(0 0 2px rgba(255,255,255,.95)) drop-shadow(0 1px 2px rgba(0,0,0,.35));
-}
-.org-member .avatar img.engine-badge { width: 19px; height: 19px; top: -3px; left: -3px; }
-/* 組織図のリーダーノード（うらら）用：顔アイコンとバッジのサイズ調整のみ */
+/* 組織図のリーダーノード（うらら）用：顔アイコンのサイズ調整のみ */
 .org-leader .avatar { width: 36px; height: 36px; }
-.org-leader .avatar img.engine-badge { width: 16px; height: 16px; top: -3px; left: -3px; }
 /* うららノード：名前・バッジの下に作業内容／待ちを縦並びで表示（れつのノードには影響しない） */
 .org-leader[data-leader="urara"] {
   max-width: min(360px, 100%); min-width: 0;
@@ -867,7 +859,6 @@ button.icon-btn > .icon { display: block; grid-area: 1 / 1; }
   #aux-org .org-member-name { font-size: 13px; }
   #aux-org .mbti { font-size: 10px; }
   #aux-org .org-member .avatar { width: 36px; height: 36px; }
-  #aux-org .org-member .avatar img.engine-badge { width: 15px; height: 15px; }
   #aux-org .org-member-doing, #aux-org .org-member-waiting {
     padding: 0; margin: 0; font-size: 12px; line-height: 1.4;
     -webkit-line-clamp: 2; line-clamp: 2;

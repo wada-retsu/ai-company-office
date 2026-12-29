@@ -51,10 +51,6 @@ const ROSTER = [
   { slug: 'yui', name: '結', role: '編集・統括', mbti: 'INTJ', engine: 'GPT', aliases: ['editor', '編集', 'まとめ役', '編集担当'], avatar: 'assets/avatars/09-yui-final-20261211.svg' },
   { slug: 'nagi', name: 'マリナ（旧・凪）', role: 'メインプログラマ', mbti: 'ISFJ', engine: 'GPT', personality: '穏やかで記録が丁寧。既存仕様を尊重し、差分の再現や検証から取りこぼしを拾う', aliases: ['凪', 'マリナ', 'marina'], avatar: 'assets/avatars/10-marina-final-20261211.svg' },
   { slug: 'mei', name: 'メイ', role: '動画編集者', mbti: 'INFJ', engine: 'DeepSeek', avatar: 'assets/avatars/11-mei-final-20261215.svg' },
-  { slug: 'rena', name: 'レナ', role: '動画・長文解析担当', duties: '長尺動画の見どころ抽出、完成動画チェック、長文レビュー', engine: 'Gemini 4 Hydrogen（Antigravity CLI無料枠）', avatar: 'assets/avatars/12-rena-final-20261216.webp' },
-  { slug: 'noah', name: 'ノア', role: 'Xリアルタイム検索＋Grok Imagine案出し担当', mbti: 'ENTP', engine: 'Grok', avatar: 'assets/avatars/noah-c.png' },
-  { slug: 'amal', name: 'アマル', role: 'マルチモデル・クリエイティブ制作担当', mbti: 'ENTJ', engine: 'Manus', avatar: 'assets/avatars/amal-a.png' },
-  { slug: 'namazu', name: '鯰', aliases: ['なまず'], role: '台本の日本語チェック', duties: 'AIっぽい言い回しを指摘し、自然な話し言葉への書き換えを提案。結論が一文で伝わるかを判定。事実確認と面白さの最終判断は担当外', mbti: 'ESFP', engine: 'Sakana AI Namazu（Sakana Chat Web版・ログイン不要の無料枠のみ）', avatar: 'assets/avatars/namazu-face-a.webp' },
 ];
 /* 社員以外で「誰待ち」やイベントに出てくる可能性のある人 */
 const LEADERS = [
@@ -74,30 +70,7 @@ function engineKind(engine) {
   if (s.includes('gpt') || s.includes('chatgpt') || s.includes('openai') || s.includes('codex')) return 'chatgpt';
   return '';
 }
-const ENGINE_ICONS = {
-  grok: 'icons/grok.svg', // https://grok.com/images/favicon.svg
-  sakana: 'icons/sakana.png', // https://sakana.ai/favicon.ico
-  manus: 'icons/manus.svg', // https://manus.im/icon.svg
-  gemini: 'icons/gemini.svg', // https://www.gstatic.com/lamda/images/gemini_sparkle_aurora_33f86dc0c0257da337c63.svg
-  deepseek: 'icons/deepseek.png', // https://www.deepseek.com/favicon.ico
-  chatgpt: 'assets/avatars/engine-chatgpt.svg',
-  claude: 'assets/avatars/engine-claude.svg',
-  muse: 'assets/avatars/engine-muse.svg',
-};
-const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse', deepseek: 'DeepSeek', gemini: 'Gemini', grok: 'Grok', manus: 'Manus', sakana: 'Sakana AI Namazu' };
-function setEngineBadge(avatarEl, engine) {
-  const kind = engineKind(engine);
-  let badge = avatarEl.querySelector('.engine-badge');
-  if (!kind) { if (badge) badge.remove(); return; }
-  if (!badge) {
-    badge = document.createElement('img');
-    badge.className = 'engine-badge';
-    badge.alt = '';
-    avatarEl.appendChild(badge);
-  }
-  badge.src = ENGINE_ICONS[kind];
-  badge.title = ENGINE_NAMES[kind];
-}
+const ENGINE_NAMES = { chatgpt: 'ChatGPT', claude: 'Claude Code', muse: 'Muse', deepseek: 'DeepSeek', gemini: 'Gemini', grok: 'Grok', manus: 'Manus', sakana: 'Sakana AI' };
 
 const STATUS_LABELS = { idle: '待機', working: '作業中', waiting: '待ち', blocked: 'ブロック' };
 const STATUS_ALIASES = {
@@ -216,10 +189,24 @@ function isLeaderRow(row) {
   });
 }
 
+// Keep employee IDs and event routing intact. Only presentation uses tool names.
+const toolLabels = new Map([
+  ['noah', 'Grok'], ['ノア', 'Grok'], ['rena', 'Gemini'], ['レナ', 'Gemini'],
+  ['amal', 'Manus'], ['アマル', 'Manus'], ['namazu', 'Sakana AI'], ['鯰', 'Sakana AI'], ['なまず', 'Sakana AI'],
+]);
+function toolForRow(row) {
+  for (const key of [...EMPLOYEE_FIELDS.key, ...EMPLOYEE_FIELDS.name]) {
+    const label = toolLabels.get(norm(row[key]).replace(/^\d+-/, ''));
+    if (label) return label;
+  }
+}
+function toolText(text) {
+  return text.replace(/ノア|レナ|アマル|鯰|なまず|\b(?:noah|rena|amal|namazu)\b/gi, name => toolLabels.get(norm(name)));
+}
 function displayName(value) {
   if (value === undefined || value === null || value === '') return '';
   const p = findPerson(value);
-  return p ? p.name : String(value);
+  return p ? p.name : toolForRow(state.employeeRows.get(String(value)) || {}) || toolText(String(value));
 }
 
 function formatTime(v) {
@@ -273,6 +260,7 @@ function buildEmployees() {
   const extras = [];
 
   for (const row of state.employeeRows.values()) {
+    if (toolForRow(row)) continue;
     const person = rosterForRow(row);
     // 社長・秘書の行は組織図の固定表示に任せる。
     if (!person && isLeaderRow(row)) continue;
@@ -295,7 +283,7 @@ function buildEmployees() {
       // 固定プロフィールで表示し、同じ社員を指す別行より正規 ID の状態を優先する。
       if (!used.has(person.index) || norm(row.id) === 'yui') {
         used.add(person.index);
-        Object.assign(list[person.index], merged, { personality: dbPersonality || '' });
+        Object.assign(list[person.index], merged, { personality: toolText(dbPersonality || '') });
       }
       continue;
     }
@@ -305,18 +293,18 @@ function buildEmployees() {
       const base = list[person.index];
       Object.assign(base, merged, {
         name: dbName || base.name,
-        role: base.slug === 'nagi' ? base.role : dbRole || base.role,
+        role: base.slug === 'nagi' ? base.role : toolText(dbRole || base.role),
         mbti: dbMbti || base.mbti,
         avatar: dbAvatar || base.avatar,
         engine: dbEngine || base.engine || '',
-        personality: dbPersonality || base.personality || '',
+        personality: toolText(dbPersonality || base.personality || ''),
       });
     } else {
       // 名簿外の社員（今後増えた場合など）も表示する
       extras.push({
         slug: String(pick(row, EMPLOYEE_FIELDS.key) ?? rowId(row)),
         name: dbName || String(pick(row, EMPLOYEE_FIELDS.key) ?? '名称未設定'),
-        role: dbRole || '', mbti: dbMbti || '', avatar: dbAvatar || '', engine: dbEngine || '', personality: dbPersonality || '',
+        role: dbRole || '', mbti: dbMbti || '', avatar: dbAvatar || '', engine: dbEngine || '', personality: toolText(dbPersonality || ''),
         index: ROSTER.length + extras.length,
         ...merged,
       });
@@ -421,7 +409,6 @@ function renderEmployees(changedSlug) {
     const dot = document.createElement('span');
     dot.className = 'avatar-status';
     av.appendChild(dot);
-    setEngineBadge(av, e.engine);
     const textBox = document.createElement('div');
     textBox.className = 'org-member-text';
     const nameRow = document.createElement('div');
@@ -477,8 +464,8 @@ function renderEmployees(changedSlug) {
     return node;
   };
   const teams = [
-    ['企画・運用', 'planning', ['yui', 'hazuki', 'minori', 'minju', 'noah']],
-    ['制作・編集', 'production', ['fumi', 'aya', 'ritsu', 'diego', 'mei', 'rena', 'amal', 'namazu']],
+    ['企画・運用', 'planning', ['yui', 'hazuki', 'minori', 'minju']],
+    ['制作・編集', 'production', ['fumi', 'aya', 'ritsu', 'diego', 'mei']],
     ['開発', 'development', ['nagi', 'takumi']],
   ];
   const assigned = new Set(teams.flatMap(([, , ids]) => ids));
@@ -521,7 +508,6 @@ function renderEmployees(changedSlug) {
     const mbti = card.querySelector('.mbti');
     mbti.textContent = e.mbti || '';
     mbti.hidden = !e.mbti;
-    setEngineBadge(card.querySelector('.avatar'), e.engine);
     const pill = card.querySelector('.status-pill');
     pill.textContent = STATUS_LABELS[e.status];
     if (e.rawStatus && normalizeStatus(e.rawStatus) !== e.status) pill.title = `元の値: ${e.rawStatus}`;
@@ -675,10 +661,10 @@ function renderCredits(rows, statusRows) {
   ], '無料版・残り上限は未公表（期間限定）｜OpenCode · ' +
     (meiLatest || meiStart) + ' 時点'));
 
-  cards.push(creditsCard('Gemini（レナ）', [], '無料枠・週次クォータ（上限未公表）'));
-  cards.push(creditsCard('Grok（ノア）', [], '無料枠'));
-  cards.push(creditsCard('Manus（アマル）', [['クレジット', '1,262']], '無料プラン・手動記録（2026-12-16時点）'));
-  cards.push(creditsCard('Sakana AI Namazu（鯰）', [], '無料枠・利用量制（上限未公表、24時間で回復）'));
+  cards.push(creditsCard('Gemini', [], '無料枠・週次クォータ（上限未公表）'));
+  cards.push(creditsCard('Grok', [], '無料枠'));
+  cards.push(creditsCard('Manus', [['クレジット', '1,262']], '無料プラン・手動記録（2026-12-16時点）'));
+  cards.push(creditsCard('Sakana AI', [], '無料枠・利用量制（上限未公表、24時間で回復）'));
   cards.push(creditsCard('Muse（うらら）', [], '使用量はアプリ側の表示のみのため、ここでは集計していません（「アプリで確認」）'));
   cards.push(creditsCard('ChatGPT Web（画像生成など）', [], '計測不可（APIで取得できないため）。目安は手動記録で管理'));
 
@@ -705,7 +691,6 @@ function openDetail(slug) {
   modal.dataset.status = e.status;
   const av = modal.querySelector('.detail-avatar');
   setAvatar(av, e.avatar, e.name);
-  setEngineBadge(av, e.engine);
   $('#detail-name').textContent = e.name;
   $('#detail-role').textContent = e.duties ? e.role + '（' + e.duties + '）' : e.role;
   const mbtiEl = $('#detail-mbti');
@@ -802,7 +787,7 @@ function parseAttachment(url) {
 /** 投稿本文を解析：社長あて/判断マーカー・【タグ】・📎添付を取り出し、表示用の本文を返す */
 const parsedCache = new WeakMap();
 function employeeDoing(row) {
-  return String(pick(row, EMPLOYEE_FIELDS.doing) ?? '').replace(/\[gate:real-screen\]/g, '').trim();
+  return toolText(String(pick(row, EMPLOYEE_FIELDS.doing) ?? '')).replace(/\[gate:real-screen\]/g, '').trim();
 }
 
 function parseEvent(ev) {
@@ -819,6 +804,7 @@ function parseEvent(ev) {
     recipient = cm[2];
     text = text.replace(/^\s+/, '').slice(cm[0].length);
   }
+  text = toolText(text);
   const purposeMarker = /\n?\[(?:notice|record|周知|記録)\]/gi;
   const informational = purposeMarker.test(text);
   text = text.replace(purposeMarker, '');
@@ -965,7 +951,7 @@ function renderEventItem(ev, isNew) {
   let actorName = 'システム';
   if (person) actorName = person.name;
   else if (actorRaw !== undefined) {
-    const s = String(actorRaw);
+    const s = displayName(actorRaw);
     actorName = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) ? 'メンバー' : s; // 識別番号そのままは出さない
   }
   const tlAv = makeAvatar(person && person.avatar, actorName);
@@ -1929,7 +1915,7 @@ function unsubscribe() {
 /* 組織図リーダーノード（うらら）の顔画像：読み込み失敗時は頭文字表示（既存の .no-img 仕組みを再利用） */
 function setupLeaderAvatars() {
   document.querySelectorAll('.org-leader[data-leader] .avatar').forEach((av) => {
-    const img = av.querySelector('img:not(.engine-badge)');
+    const img = av.querySelector('img');
     if (!img) return;
     img.onerror = () => av.classList.add('no-img');
     img.onload = () => av.classList.remove('no-img');
