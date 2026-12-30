@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-30 17:00 JST",
+  "updated": "2026-12-30 18:00 JST",
   "channels": [
     {
       "name": "いきもの雑学バラエティ",
       "subscribers": 12,
       "paused": false,
       "shorts": [
-        186,
+        192,
         993,
         1171,
         1426,
@@ -76,7 +76,7 @@
         },
         {
           "date": "2026-12-30",
-          "views": 35357
+          "views": 35363
         }
       ],
       "items": [
@@ -467,25 +467,26 @@
       "subscribers": 33,
       "paused": false,
       "shorts": [
-        5009,
-        5019,
-        3627,
-        5275,
-        3141,
+        5150,
+        5048,
+        3647,
+        5308,
+        3142,
         2256,
         11148,
-        55121,
+        55201,
         3807,
-        1715,
+        1728,
         1330,
         1291,
         1479,
-        5766,
+        5785,
         82
       ],
       "videos": [
-        12528,
-        6838,
+        1,
+        12583,
+        6887,
         56,
         3930
       ],
@@ -532,7 +533,7 @@
         },
         {
           "date": "2026-12-30",
-          "views": 129418
+          "views": 129859
         }
       ],
       "items": [
@@ -627,6 +628,12 @@
           "publishedAt": "2026-12-09T02:00:34-08:00"
         },
         {
+          "id": "EUsgdvlx4Ok",
+          "title": "「君んち行くと温まれるし」今年の漢字は「温」と「活」、朝からポカポカな二人【にじさんじ/切り抜き/鏑木ろこ/海妹四葉】",
+          "thumbnail": "https://i.ytimg.com/vi/EUsgdvlx4Ok/hq720.jpg?sqp=-oaymwEjCOgCEMoBSFryq4qpAxUIARUAAAAAGAElAADIQj0AgKJDeAE=&rs=AOn4CLCbnxtLq5h6MV7-DB1JHbhHf5e-Cg",
+          "publishedAt": "2026-12-30T00:00:32-08:00"
+        },
+        {
           "id": "-TQGihXfKWQ",
           "title": "「昨日と同じ格好ですか？」と言われてサンタからトナカイにお色直しする鏑木ろこ【にじさんじ切り抜き】",
           "thumbnail": "https://i.ytimg.com/vi/-TQGihXfKWQ/hq720.jpg?sqp=-oaymwEjCOgCEMoBSFryq4qpAxUIARUAAAAAGAElAADIQj0AgKJDeAE=&rs=AOn4CLDf3uhLztBEkxHntVLU8wnzFWvr3Q",
@@ -652,22 +659,23 @@
         }
       ],
       "likes": [
-        84,
-        248,
-        118,
-        95,
+        86,
+        249,
+        119,
+        96,
         46,
         54,
         246,
-        1027,
+        1030,
         203,
-        39,
+        40,
         19,
         6,
         38,
         86,
         2,
-        146,
+        0,
+        147,
         126,
         4,
         71
