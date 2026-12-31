@@ -3,6 +3,9 @@ import fs from 'node:fs';
 // 新しい公開動画を見つけて追加する（以前は一覧が固定で、新規公開が反映されなかった）。
 // 2026-12-26 匠: 高評価（likes）・休止中の印（paused）・毎時の記録 growth.json を追加。
 // 取得時刻は「開始時刻」で記録する（タスクは毎時00分起動 → updated は HH:00、画面は「HH:00 時点」）。
+// 2026-12-31 マリナ: コメント数（comments）を追加。1本でも読めないと回ごと落ちて、その時間の枠が丸ごと
+// 欠けていた（12/28 07:00〜12/31 14:00 の72枠で8枠欠け。24時間前の枠が無いと「24時間 未取得」）。
+// 読めなかった動画だけ間を空けて2回まで読み直し、落ちた理由を job.log に残す。リクエストの間も少し空ける。
 const STARTED = new Date(Date.now()+9*3600000).toISOString().slice(0,16).replace('T',' ')+' JST';
 const data = JSON.parse(fs.readFileSync('channels.json'));
 const growth = fs.existsSync('growth.json') ? JSON.parse(fs.readFileSync('growth.json')) : {version:1, hours:[], days:[]};
@@ -15,17 +18,27 @@ data.channels.forEach((c, i) => { if (typeof c.paused !== 'boolean') c.paused = 
 const log = line => { console.log(line); fs.appendFileSync('job.log', new Date(Date.now()+9*3600000).toISOString().slice(0,19) + ' ' + line + '\n'); };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const headers = {'Accept-Language':'en'};
+// 止める合図。fetch は google.com/sorry への転送をたどり、そこで 429 が返る
+let blocked = '';
+class Blocked extends Error {}
+function checkBlocked(response) {
+  if (response.status === 429 || /google\.[a-z.]+\/sorry\//.test(response.url)) {
+    blocked ||= response.status + ' ' + response.url.replace(/\?.*/, '');
+    throw new Blocked('blocked ' + blocked);
+  }
+}
 
 async function get(url) {
   for (let attempt=0; attempt<3; attempt++) {
     try {
+      if (blocked) throw new Blocked('blocked');
       const response = await fetch(url, {headers, signal:AbortSignal.timeout(15000)});
+      checkBlocked(response);
       if (!response.ok) throw Error(String(response.status));
       return await response.text();
     } catch(e) {
-      if (attempt===2) throw e;
-      // 429（アクセス過多）は長めに待つ
-      await sleep(e.message === '429' ? 20000 * (attempt + 1) : 1500);
+      if (attempt===2 || e instanceof Blocked) throw e;
+      await sleep(1500);
     }
   }
 }
@@ -68,6 +81,22 @@ async function verifyNew(id, channelId) {
   return {title:v.title, publishedAt:m?.publishDate || m?.uploadDate || null};
 }
 
+// コメント数：動画ページのコメント欄の見出し（engagement-panel-comments-section）の数字。
+// 見出しはあるが数字が無い＝0件。見出しが無い（コメントオフ・読めない）は null。
+function commentCount(html) {
+  try {
+    const d = JSON.parse(html.match(/var ytInitialData = (.+?);<\/script>/)?.[1]);
+    const panel = (d.engagementPanels || []).map(p => p.engagementPanelSectionListRenderer)
+      .find(p => p?.panelIdentifier === 'engagement-panel-comments-section' || p?.targetId === 'engagement-panel-comments-section');
+    const head = panel?.header?.engagementPanelTitleHeaderRenderer;
+    if (!head) return null;
+    const text = (head.contextualInfo?.runs || []).map(r => r.text).join('').trim().replaceAll(',', '');
+    if (!text) return 0;
+    const m = text.match(/^([\d.]+)([KM]?)$/);
+    return m ? Math.round(Number(m[1]) * ({'':1, K:1e3, M:1e6})[m[2]]) : null;
+  } catch { return null; }
+}
+
 // 1) 新規公開動画の発見
 for (const [i,c] of data.channels.entries()) {
   if (c.items.length !== c.shorts.length + c.videos.length) throw Error(c.name);
@@ -106,18 +135,25 @@ for (const [i,c] of data.channels.entries()) {
   }
 }
 
+if (blocked) { log('fail アクセス確認ページ（' + blocked + '）で中断'); process.exit(2); }
+
 // 2) 全登録動画の再生数・登録者数
 const queue = [];
 for (const [i,c] of data.channels.entries()) {
   c.subscribers = null;
   c.likes = c.items.map(() => null);
+  c.comments = c.items.map(() => null);
   c.items.forEach(({id}, j) => queue.push(async () => {
     for (let attempt=0; attempt<3; attempt++) {
       try {
-        const response = await fetch('https://www.youtube.com/watch?v='+id+'&hl=en', {signal:AbortSignal.timeout(15000)});
+        if (blocked) throw new Blocked('blocked');
+        const response = await fetch('https://www.youtube.com/watch?v='+id+'&hl=en', {headers, signal:AbortSignal.timeout(15000)});
+        checkBlocked(response);
         if (!response.ok) throw Error(String(response.status));
         const html = await response.text();
-        const player = JSON.parse(html.match(/var ytInitialPlayerResponse = (.+?);<\/script>/)?.[1]);
+        const raw = html.match(/var ytInitialPlayerResponse = (.+?);<\/script>/)?.[1];
+        if (!raw) throw Error(/consent\.youtube|confirm you.re not a bot/i.test(html) ? 'bot-check page' : 'no player data');
+        const player = JSON.parse(raw);
         const v = player.videoDetails;
         if (v?.videoId !== id || v.channelId !== ids[i] || !/^\d+$/.test(v.viewCount)) throw Error('Unverified video');
         if (j<c.shorts.length) c.shorts[j]=Number(v.viewCount);
@@ -125,19 +161,41 @@ for (const [i,c] of data.channels.entries()) {
         // 高評価：公開ページの microformat.likeCount（非表示設定なら無い → null）
         const likes = player.microformat?.playerMicroformatRenderer?.likeCount;
         c.likes[j] = /^\d+$/.test(likes || '') ? Number(likes) : null;
+        c.comments[j] = commentCount(html);
         const owner = html.split('"videoOwnerRenderer":{')[1]?.split('"subscribeButton":')[0]?.slice(0,12000);
         const sub = owner?.match(/"subscriberCountText":\{[^]{0,200}?"simpleText":"([\d,]+) subscribers?"/);
         if (sub && owner.includes(ids[i])) c.subscribers = Number(sub[1].replaceAll(',',''));
         return;
       } catch(e) {
-        if (attempt===2) throw Error(id+' '+e.message.slice(0,80));
-        await sleep(e.message === '429' ? 20000 * (attempt + 1) : 1500);
+        if (attempt===2 || e instanceof Blocked) throw Error(id+' '+e.message.slice(0,80));
+        await sleep(1500);
       }
     }
   }));
 }
-async function worker() { while(queue.length) await queue.shift()(); }
+const errors = [];
+async function worker() {
+  while (queue.length && !blocked) {
+    const task = queue.shift();
+    try { await task(); } catch(e) { errors.push({task, message:e.message}); }
+    await sleep(400);
+  }
+}
 await Promise.all(Array.from({length:3},worker));
+if (blocked) { log('fail アクセス確認ページ（' + blocked + '）で中断（再生数の段階）'); process.exit(2); }
+// 読めなかった動画だけ、間を空けて読み直す（1回目 30秒後・2回目 90秒後）
+for (const wait of [30000, 90000]) {
+  if (!errors.length) break;
+  log('retry ' + errors.length + '本 ' + wait/1000 + '秒後: ' + errors.map(e => e.message).join(' / ').slice(0, 300));
+  await sleep(wait);
+  for (const {task} of errors.splice(0)) {
+    if (blocked) break;
+    try { await task(); } catch(e) { errors.push({task, message:e.message}); }
+    await sleep(1500);
+  }
+}
+if (blocked) { log('fail 読み直し中にアクセス確認ページ（' + blocked + '）'); process.exit(2); }
+if (errors.length) { log('fail 読めない動画 ' + errors.length + '本: ' + errors.map(e => e.message).join(' / ').slice(0, 300)); process.exit(1); }
 data.updated = STARTED;
 const date = data.updated.slice(0,10);
 for (const c of data.channels) {
@@ -148,11 +206,12 @@ for (const c of data.channels) {
 }
 // 3) growth.json：この回の値を1枠（HH:00）として追記。直近72時間＋各日の最終取得を直近90日
 const snap = {t:data.updated.slice(0,13)+':00', at:data.updated, v:{}};
-for (const c of data.channels) [...c.shorts,...c.videos].forEach((n, i) => snap.v[c.items[i].id] = [n, c.likes[i]]);
+for (const c of data.channels) [...c.shorts,...c.videos].forEach((n, i) => snap.v[c.items[i].id] = [n, c.likes[i], c.comments[i]]);
 growth.version = 1;
 growth.hours = [...growth.hours.filter(h => h.t < snap.t), snap].slice(-72);
 growth.days = [...growth.days.filter(d => d.t.slice(0,10) < snap.t.slice(0,10)), snap].slice(-90);
 const likesGot = data.channels.reduce((a, c) => a + c.likes.filter(Number.isSafeInteger).length, 0);
-console.log('likes', likesGot, 'growth hours', growth.hours.length, 'days', growth.days.length, 'slot', snap.t);
+const commentsGot = data.channels.reduce((a, c) => a + c.comments.filter(Number.isSafeInteger).length, 0);
+console.log('likes', likesGot, 'comments', commentsGot, 'growth hours', growth.hours.length, 'days', growth.days.length, 'slot', snap.t);
 fs.writeFileSync('growth.json',JSON.stringify(growth)+'\n');
 fs.writeFileSync('channels.json',JSON.stringify(data,null,2)+'\n');

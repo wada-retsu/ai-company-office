@@ -1845,8 +1845,7 @@ function enterOffice(session) {
   $('#logout-btn').hidden = false;
   $('#refresh-btn').hidden = false;
   showSideNav(true);
-  showOfficePage('home');
-  showOfficePanel('org', true);
+  showOfficePage('metrics');   // 2026-12-31 マリナ: 開いた直後は運用状況（れつ依頼）
   renderEmployees(); // 名簿だけ先に表示
   renderTimeline();
   void refreshOffice('enter');
@@ -2508,56 +2507,61 @@ async function renderMetrics() {
       /^\d{4}-\d\d-\d\d \d\d:\d\d JST$/.test(d?.updated) && d.updated >= metricsUpdated &&
       d.channels?.length && d.channels.every(c => valid(total(c)) && c.items.length === c.shorts.length + c.videos.length)
     ).sort((a,b) => b.updated.localeCompare(a.updated))[0];
-    const hero = node('div', '', 'channel-summary');
-    const grid = node('div', '', 'channel-grid');
-    function stat(label, value, caption) {
-      const el = node('div', label);
-      el.append(node('strong', count(value)));
-      if (caption) el.append(node('small', caption));
-      return el;
-    }
-    // 2026-12-26 匠: 再生数の伸び（1時間ごと・1日ごと）／高評価／運用中と休止中を分けて表示。
-    // 伸びは growth.json（毎時の取得値。直近72時間＋各日の最終取得）と channels.json の history から出す。
     const growthAll = await Promise.allSettled(sources.map(async url => {
       const response = await fetch(url.replace('channels.json', 'growth.json') + '?t=' + Date.now(), {cache:'no-store', signal:AbortSignal.timeout(10000)});
       if (!response.ok) throw Error();
       return response.json();
     }));
+    // 2026-12-31 マリナ: 運用状況を YouTube Studio のチャンネル画面に寄せて作り直し（れつ依頼 12/31 14:57）。
+    // チャンネルを1つずつ切り替えて見る。合計は一番下に畳む。伸びは折れ線。グラフはタップ・クリックでも値が出る。
+    // 最新の3本は「同じ経過時間でのこれまでの動画の平均」と比べる（Studio の「通常の範囲」に近い見方）。
     const growth = growthAll.map(r => r.value).filter(g => Array.isArray(g?.hours) && Array.isArray(g?.days))
       .sort((a,b) => (b.hours.at(-1)?.t || '').localeCompare(a.hours.at(-1)?.t || ''))[0] || {hours:[], days:[]};
     const slotOf = updated => updated.slice(0, 13) + ':00';
     const shown = u => u.slice(5, 10).replace('-', '/') + ' ' + u.slice(11, 13) + ':00';
-    const likesOf = c => Array.isArray(c.likes) && c.likes.length === c.items.length ? c.likes : c.items.map(() => null);
-    // 今の channels.json を最新の1枠として足す
+    const perItem = (c, key) => Array.isArray(c[key]) && c[key].length === c.items.length ? c[key] : c.items.map(() => null);
     const now = {t:slotOf(data.updated), at:data.updated, v:{}};
-    for (const c of data.channels) [...c.shorts, ...c.videos].forEach((n, i) => now.v[c.items[i].id] = [n, likesOf(c)[i]]);
+    for (const c of data.channels) [...c.shorts, ...c.videos].forEach((n, i) => now.v[c.items[i].id] = [n, perItem(c, 'likes')[i], perItem(c, 'comments')[i]]);
     const hours = [...growth.hours.filter(h => h.t < now.t), now];
     const days = [...growth.days.filter(d => d.t.slice(0, 10) < now.t.slice(0, 10)), now];
     const atMs = s => Date.parse(s.t.replace(' ', 'T') + ':00+09:00');
+    const HOUR = 3600000;
     const published = item => Date.parse(item.publishedAt);
-    // ある時点での動画の再生数。まだ公開前なら 0、記録が無ければ null
+    // ある枠での動画の再生数。記録が無くても、その枠の1時間前より後の公開なら 0（まだ見つかっていなかった新作）
     function viewsAt(snap, item) {
       const v = snap.v[item.id]?.[0];
       if (valid(v)) return v;
-      return published(item) > atMs(snap) + 3600000 ? 0 : null;
+      return published(item) > atMs(snap) - HOUR ? 0 : null;
     }
     const sumAt = (snap, items) => sum(items.map(it => viewsAt(snap, it)));
-    // 1時間ごとの伸び（直近24枠）。間が1時間でない枠は「未取得」
+    // 1時間ごとの伸び（直近24枠）。前の枠が欠けていればその点は空ける
     function hourly(items) {
       return hours.slice(-25).map((h, k, list) => {
         if (!k) return null;
         const prev = list[k-1], a = sumAt(prev, items), b = sumAt(h, items);
-        const ok = atMs(h) - atMs(prev) === 3600000 && a !== null && b !== null;
-        return {label:h.t.slice(11, 13) + '時', tip:prev.t.slice(5).replace('-', '/') + '→' + h.t.slice(11) + '　', value:ok ? b - a : null};
+        const ok = atMs(h) - atMs(prev) === HOUR && a !== null && b !== null;
+        return {label:h.t.slice(11, 13) + '時', tip:h.t.slice(5, 10).replace('-', '/') + ' ' + prev.t.slice(11, 13) + '時→' + h.t.slice(11, 13) + '時', value:ok ? b - a : null};
       }).filter(Boolean);
     }
+    // 24時間前の枠。ちょうどの枠が欠けていたら前後1時間の枠で代わりに出し、何時間ぶんかを添える
+    const base24 = (() => {
+      const target = atMs(now) - 24 * HOUR;
+      const exact = hours.find(h => atMs(h) === target);
+      if (exact) return {snap:exact, span:24};
+      const near = hours.filter(h => Math.abs(atMs(h) - target) <= HOUR).sort((a, b) => atMs(a) - atMs(b))[0];
+      return near ? {snap:near, span:Math.round((atMs(now) - atMs(near)) / HOUR)} : null;
+    })();
+    const in24 = items => {
+      const a = base24 ? sumAt(base24.snap, items) : null, b = sumAt(now, items);
+      return a !== null && b !== null ? b - a : null;
+    };
     // 1日ごとの伸び（各日の最終取得どうし）。今日は途中経過
     function daily(points) {
       return points.slice(-15).map((p, k, list) => {
         if (!k) return null;
         const prev = list[k-1];
         const ok = Date.parse(p.date) - Date.parse(prev.date) === 86400000 && valid(p.views) && valid(prev.views);
-        return {label:p.date.slice(8).replace(/^0/, '') + '日', tip:p.date.slice(5).replace('-', '/') + (p.today ? '（今日・途中）　' : '　'), value:ok ? p.views - prev.views : null, partial:p.today};
+        return {label:p.date.slice(8).replace(/^0/, '') + '日', tip:p.date.slice(5).replace('-', '/') + (p.today ? '（今日・途中）' : ''), value:ok ? p.views - prev.views : null};
       }).filter(Boolean);
     }
     const dayPoints = items => days.map((d, k) => ({date:d.t.slice(0, 10), views:sumAt(d, items), today:k === days.length - 1}));
@@ -2568,165 +2572,241 @@ async function renderMetrics() {
       return [...known].sort().map(([date, views]) => ({date, views, today:date === today}));
     };
     const signed = n => valid(Math.abs(n ?? NaN)) ? (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toLocaleString('ja-JP') : '未取得';
-    const lastValue = list => list.at(-1)?.value ?? null;
-    function bars(title, list, note) {
-      const box = node('figure', '', 'growth-chart');
-      const head = node('figcaption', title);
-      const shownMax = Math.max(1, ...list.map(p => p.value).filter(v => v > 0));
-      head.append(node('small', '最大 ' + signed(Math.max(0, ...list.map(p => p.value ?? 0))) + '回'));
-      const row = node('div', '', 'growth-bars');
-      row.setAttribute('role', 'img');
-      row.setAttribute('aria-label', title + '　' + list.map(p => p.tip + signed(p.value) + '回').join('、'));
-      for (const p of list) {
-        const bar = node('span', '');
-        if (p.value === null) bar.className = 'gap';
-        else bar.style.height = Math.max(3, Math.max(0, p.value) / shownMax * 100) + '%';
-        if (p.partial) bar.className = 'partial';
-        bar.title = p.tip + (p.value === null ? '未取得' : signed(p.value) + '回');
-        row.append(bar);
+    const sumKnown = list => { const ok = list.filter(valid); return ok.length ? ok.reduce((a, b) => a + b, 0) : null; };
+    // 動画ごとの再生数の記録（毎時＋各日の最終取得＋今）。経過時間をそろえた比較に使う
+    const allSnaps = [...new Map([...days, ...hours].map(s => [s.t, s])).values()].sort((a, b) => atMs(a) - atMs(b));
+    const seriesCache = new Map();
+    const seriesOf = id => {
+      if (!seriesCache.has(id)) seriesCache.set(id, allSnaps.map(s => ({ms:atMs(s), v:s.v[id]?.[0]})).filter(p => valid(p.v)));
+      return seriesCache.get(id);
+    };
+    // 公開から age ミリ秒の時点の再生数。前後の記録（公開の瞬間は0回）を直線でつないで推定する。
+    // 記録の間が30時間を超える所は推定しない（null）
+    function viewsAtAge(item, age) {
+      const target = published(item) + age;
+      const pts = [{ms:published(item), v:0}, ...seriesOf(item.id).filter(p => p.ms > published(item))];
+      for (let k = 1; k < pts.length; k++) {
+        const a = pts[k-1], b = pts[k];
+        if (target >= a.ms && target <= b.ms) return b.ms - a.ms > 30 * HOUR ? null : Math.round(a.v + (b.v - a.v) * (target - a.ms) / (b.ms - a.ms || 1));
       }
+      const last = pts.at(-1);
+      return pts.length > 1 && target > last.ms && target - last.ms <= 1.5 * HOUR ? last.v : null;
+    }
+
+    const node2 = (tag, cls, ...kids) => { const el = node(tag, '', cls); el.append(...kids); return el; };
+    const svgEl = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+    // 折れ線グラフ。マウスを乗せる・タップ・クリック・左右キーで、その点の値を上の欄に出す（初期は右端の点）
+    function lineChart({title, series, labels, tips, unit = '回', fmt = signed, note}) {
+      const box = node('figure', '', 'line-chart');
+      const readout = node('div', '', 'chart-readout');
+      readout.setAttribute('aria-live', 'polite');
+      box.append(node2('figcaption', '', node('b', title), readout));
+      const W = 600, H = 170, P = 8, n = labels.length;
+      const values = series.flatMap(s => s.values).filter(v => v !== null);
+      const lo = Math.min(0, ...values), hi = Math.max(1, ...values);
+      const x = i => n < 2 ? W / 2 : P + i * (W - 2 * P) / (n - 1);
+      const y = v => H - P - (v - lo) / (hi - lo || 1) * (H - 2 * P);
+      const svg = svgEl('svg', {viewBox:`0 0 ${W} ${H}`, class:'line-svg', tabindex:'0', role:'img'});
+      svg.setAttribute('aria-label', title + '　' + labels.map((l, i) => (tips[i] || l) + ' ' + series.map(s => s.name + fmt(s.values[i]) + unit).join('・')).join('、'));
+      for (const f of [0, .5, 1]) svg.append(svgEl('line', {x1:0, x2:W, y1:y(lo + (hi - lo) * f), y2:y(lo + (hi - lo) * f), class:'grid'}));
+      if (lo < 0) svg.append(svgEl('line', {x1:0, x2:W, y1:y(0), y2:y(0), class:'grid zero'}));
+      for (const s of series) {
+        let d = '';
+        s.values.forEach((v, i) => { if (v === null) return; d += (i && s.values[i-1] !== null ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1); });
+        svg.append(svgEl('path', {d, class:'line ' + (s.cls || '')}));
+        s.values.forEach((v, i) => {   // 前後が欠けて線にならない点も見えるように
+          if (v !== null && (i === 0 || s.values[i-1] === null) && (i === n - 1 || s.values[i+1] === null)) svg.append(svgEl('circle', {cx:x(i), cy:y(v), r:3, class:'dot ' + (s.cls || '')}));
+        });
+      }
+      // 欠けた点は下に薄い印
+      series[0].values.forEach((v, i) => { if (v === null) svg.append(svgEl('rect', {x:x(i) - 1.5, y:H - P - 6, width:3, height:6, class:'missing'})); });
+      const guide = svgEl('line', {y1:0, y2:H, class:'guide'});
+      const marks = series.map(s => svgEl('circle', {r:5, class:'mark ' + (s.cls || '')}));
+      svg.append(guide, ...marks);
+      const pick = i => {
+        i = Math.max(0, Math.min(n - 1, i));
+        svg.dataset.i = i;
+        guide.setAttribute('x1', x(i)); guide.setAttribute('x2', x(i));
+        series.forEach((s, k) => { const v = s.values[i]; marks[k].style.display = v === null ? 'none' : ''; if (v !== null) { marks[k].setAttribute('cx', x(i)); marks[k].setAttribute('cy', y(v)); } });
+        readout.replaceChildren(node('span', tips[i] || labels[i]), ...series.map(s => node2('strong', s.cls || '', s.name ? node('small', s.name) : '', document.createTextNode(s.values[i] === null ? '未取得' : fmt(s.values[i]) + unit))));
+      };
+      const fromEvent = e => { const r = svg.getBoundingClientRect(); pick(Math.round(((e.clientX - r.left) / r.width * W - P) / ((W - 2 * P) / Math.max(1, n - 1)))); };
+      svg.addEventListener('pointermove', fromEvent);
+      svg.addEventListener('pointerdown', fromEvent);
+      svg.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); pick(Number(svg.dataset.i) + (e.key === 'ArrowLeft' ? -1 : 1)); } });
       const axis = node('div', '', 'growth-axis');
-      for (const p of [list[0], list[Math.floor(list.length / 2)], list.at(-1)]) axis.append(node('span', p?.label || ''));
-      box.append(head, row, axis);
+      for (const i of [0, Math.floor((n - 1) / 2), n - 1]) axis.append(node('span', labels[i] || ''));
+      const plot = node2('div', 'plot', svg, node('span', '上端 ' + fmt(hi) + unit, 'y-top'));   // 目盛りの上端
+      box.append(plot, axis);
       if (note) box.append(node('small', note, 'muted'));
+      let last = n - 1;
+      while (last > 0 && series[0].values[last] === null) last--;
+      if (n) pick(last);
       return box;
     }
-    function growthStats(items, dayList) {
-      const el = node('div', '', 'growth-stats');
-      const h = hourly(items), d = daily(dayList);
-      el.append(stat2('直近1時間', lastValue(h)), stat2('今日（途中）', lastValue(d)), stat2('昨日', d.at(-2)?.value ?? null));
-      return el;
+    function growthChart(c) {
+      const wrap = node('section', '', 'channel-trend');
+      const tabs = node('div', '', 'seg');
+      const holder = node('div', '');
+      const draw = key => {
+        metricsSort.set('range:' + c.name, key);
+        Array.from(tabs.children).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === key)));
+        const list = key === 'day' ? daily(channelDays(c)) : hourly(c.items);
+        holder.replaceChildren(lineChart({title:key === 'day' ? '1日ごとの再生の伸び' : '1時間ごとの再生の伸び', labels:list.map(p => p.label), tips:list.map(p => p.tip),
+          series:[{name:'', values:list.map(p => p.value)}], note:key === 'day' ? '各日の最終取得どうしの差。右端は今日の途中まで' : 'グラフをタップ・クリックするとその時間の値が出ます'}));
+      };
+      for (const [key, label] of [['hour', '直近24時間'], ['day', '直近14日']]) {
+        const b = officeButton(label, () => draw(key), 'btn');
+        b.dataset.key = key;
+        tabs.append(b);
+      }
+      wrap.append(tabs, holder);
+      draw(metricsSort.get('range:' + c.name) || 'hour');
+      return wrap;
     }
-    function stat2(label, value) {
-      const el = node('div', label);
-      const strong = node('strong', signed(value));
-      if (value !== null) strong.append(node('small', '回'));
-      el.append(strong);
-      return el;
+    const publishFormat = new Intl.DateTimeFormat('ja-JP', {timeZone:'Asia/Tokyo', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+    const ytLink = (id, ...kids) => {
+      const a = node2('a', 'yt-link', ...kids);
+      if (/^[\w-]{11}$/.test(id)) { a.href = 'https://www.youtube.com/watch?v=' + id; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      return a;
+    };
+    function thumbOf(v) {
+      const thumb = node('span', '', 'thumb');
+      if (v.thumbnail?.startsWith('https://i.ytimg.com/')) {
+        const img = new Image();
+        img.alt = ''; img.loading = 'lazy';
+        img.onerror = () => thumb.textContent = '画像なし';
+        img.src = v.thumbnail;
+        thumb.append(img);
+      }
+      return thumb;
     }
-    const likeSum = list => sum(list.flatMap(c => likesOf(c)));
-    function channelCard(c) {
-      const card = node('article', '', 'channel');
-      card.style.setProperty('--tone', ['#83e8c1','#ffc263','#bbabff','#79d5ff'][data.channels.indexOf(c) % 4]);
-      const title = node('h3', c.name);
-      title.append(node('small', c.paused ? '休止中' : '運用中'));
-      const stats = node('div', '', 'channel-stats');
-      stats.append(stat('登録者', c.subscribers), stat('総再生（公開分）', total(c)), stat('高評価（合計）', likeSum([c])));
-      const charts = node('div', '', 'growth-pair');
-      charts.append(bars('1時間ごとの伸び', hourly(c.items)), bars('1日ごとの伸び', daily(channelDays(c)), '各日の最終取得どうし・右端は今日の途中'));
-      if (c.paused) {   // 休止中は数字だけ。動画一覧は畳む
-        card.classList.add('compact');
-        const more = node('details', '');
-        more.dataset.keep = 'paused-more:' + c.name;
-        more.append(node('summary', '動画ごと・グラフを見る'), charts, ranking(c));
-        card.append(title, stats, growthStats(c.items, channelDays(c)), more);
-      } else card.append(title, stats, growthStats(c.items, channelDays(c)), charts, ranking(c));
+    const postedAt = v => {
+      if (!v.publishedAt || !Number.isFinite(published(v))) return '';
+      const time = node('time', publishFormat.format(new Date(v.publishedAt)) + ' 投稿');
+      time.dateTime = v.publishedAt; time.title = '日本時間';
+      return time;
+    };
+    const ageText = ms => ms >= 2 * 86400000 ? Math.floor(ms / 86400000) + '日' : Math.max(1, Math.round(ms / HOUR)) + '時間';
+    function videoRows(c) {
+      const likes = perItem(c, 'likes'), comments = perItem(c, 'comments');
+      return [...c.shorts, ...c.videos].map((views, i) => {
+        const item = c.items[i];
+        return {...item, item, views, likes:likes[i], comments:comments[i], h1:hourly([item]).at(-1)?.value ?? null, h24:in24([item]),
+          type:i < c.shorts.length ? 'Shorts' : '通常動画'};
+      });
+    }
+    // 最新の動画1本：経過時間をそろえて、それより前の同じ種類の動画の平均と比べる
+    function latestCard(v, rows) {
+      const card = node('article', '', 'latest');
+      const age = atMs(now) - published(v);
+      const earlier = rows.filter(o => o.type === v.type && published(o) < published(v));
+      // 比べる相手：今の経過時間まで記録がそろう前の同じ種類の動画（新しい順に最大10本）。グラフの点線も同じ顔ぶれで出す
+      const peers = Number.isFinite(age) ? earlier.filter(o => valid(viewsAtAge(o, age))).sort((a, b) => published(b) - published(a)).slice(0, 10) : [];
+      const avgAt = a => { if (peers.length < 2) return null; const xs = peers.map(o => viewsAtAge(o, a)); return xs.every(valid) ? {avg:Math.round(xs.reduce((p, q) => p + q, 0) / xs.length), n:xs.length} : null; };
+      const cmp = avgAt(age);
+      const head = ytLink(v.id, thumbOf(v), node2('span', 'latest-title', node('span', v.title || 'タイトル未取得', 'video-name'), node('small', v.type + ' ・ ' + (Number.isFinite(age) ? '公開から' + ageText(age) : '')), postedAt(v)));
+      const nums = node('div', '', 'latest-nums');
+      const cell = (k, val) => node2('div', '', node('small', k), node('strong', val));
+      nums.append(cell('再生', count(v.views)), cell('この1時間', signed(v.h1)), cell((base24?.span || 24) + '時間', signed(v.h24)), cell('高評価', count(v.likes)), cell('コメント', count(v.comments)));
+      const chip = node('p', '', 'compare');
+      if (cmp && valid(v.views)) {
+        const r = v.views / Math.max(1, cmp.avg);
+        chip.classList.add(r >= 1.15 ? 'up' : r <= 0.85 ? 'down' : 'even');
+        chip.append(node('b', r >= 1.15 ? '平均より上' : r <= 0.85 ? '平均より下' : '平均くらい'),
+          document.createTextNode(`　公開${ageText(age)}時点の平均 ${cmp.avg.toLocaleString('ja-JP')}回（前の${v.type} ${cmp.n}本）→ ${r < 0.1 ? r.toFixed(2) : r.toFixed(1)}倍`));
+      } else {
+        const tot = earlier.map(o => o.views).filter(valid);
+        chip.classList.add('even');
+        chip.append(node('b', '比べる記録が少ない'), document.createTextNode(tot.length
+          ? `　前の${v.type} ${tot.length}本の累計平均は ${Math.round(tot.reduce((p, q) => p + q, 0) / tot.length).toLocaleString('ja-JP')}回（経過時間はそろえていません）`
+          : `　前の${v.type}がまだありません`));
+      }
+      // 公開からの累計再生（この動画）と、同じ経過時間での平均（点線）
+      const pts = seriesOf(v.id).filter(p => p.ms >= published(v));
+      if (pts.length >= 2) {
+        const lab = p => ageText(p.ms - published(v));
+        card.append(head, nums, chip, lineChart({title:'累計再生', note:'点線は前の同じ種類の動画の平均（記録の間は直線でつないで推定）', labels:pts.map(lab), tips:pts.map(p => '公開から' + lab(p) + '（' + publishFormat.format(new Date(p.ms)) + '）'),
+          fmt:n => valid(n) ? n.toLocaleString('ja-JP') : '未取得',
+          series:[{name:'この動画 ', values:pts.map(p => p.v)}, {name:'平均 ', cls:'avg', values:pts.map(p => avgAt(p.ms - published(v))?.avg ?? null)}]}));
+      } else card.append(head, nums, chip);
       return card;
     }
-    function ranking(c) {
-      const box = node('section', '', 'ranking');
-      const publishFormat = new Intl.DateTimeFormat('ja-JP', {
-        timeZone:'Asia/Tokyo', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
-      });
-      const likes = likesOf(c);
-      const before24 = hours.find(h => h.t === slotOf(new Date(atMs(now) - 86400000 + 9*3600000).toISOString().replace('T', ' ')));
-      const rows = [...c.shorts, ...c.videos].map((views, i) => {
-        const item = c.items[i], h = hourly([item]), base = before24 ? viewsAt(before24, item) : null;
-        return {...item, item, views, likes:likes[i], h1:lastValue(h), h24:valid(views) && base !== null ? views - base : null, type:i < c.shorts.length ? 'Shorts' : '通常動画'};
-      });
-      const order = {total:(a,b) => (b.views ?? -1) - (a.views ?? -1), h24:(a,b) => (b.h24 ?? -1) - (a.h24 ?? -1) || (b.views ?? -1) - (a.views ?? -1)};
-      const head = node('div', '', 'ranking-head');
-      head.append(node('b', '動画ごとの再生と伸び'), node('small', '公開 ' + rows.length + '本'));
-      const sorts = node('div', '', 'ranking-sort');
+    function otherList(c, rows) {
+      const box = node('details', '', 'others');
+      box.dataset.keep = 'others:' + c.name;
       const list = node('div', '');
+      const sorts = node('div', '', 'ranking-sort');
+      const order = {new:(a, b) => published(b) - published(a), total:(a, b) => (b.views ?? -1) - (a.views ?? -1), h24:(a, b) => (b.h24 ?? -1) - (a.h24 ?? -1) || (b.views ?? -1) - (a.views ?? -1)};
       const draw = key => {
         metricsSort.set(c.name, key);
-        const openNow = new Set([...list.querySelectorAll('details[open][data-keep]')].map(d => d.dataset.keep));
         Array.from(sorts.children).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === key)));
-        const sorted = [...rows].sort(order[key]);
-        const more = node('details', '', 'more');
-        more.dataset.keep = 'more:' + c.name;
-        more.append(node('summary', '残りの' + (sorted.length - 3) + '本を見る'));
-        list.replaceChildren(...sorted.slice(0, 3).map((v, i) => videoRow(v, i)));
-        sorted.slice(3).forEach((v, i) => more.append(videoRow(v, i + 3)));
-        if (sorted.length > 3) list.append(more);
-        if (!sorted.length) list.append(node('p', '未取得'));
-        list.querySelectorAll('details[data-keep]').forEach(d => { if (openNow.has(d.dataset.keep)) d.open = true; });
+        list.replaceChildren(...[...rows].sort(order[key]).map(v => {
+          const nums = node('span', '', 'rank-nums');
+          nums.append(node('strong', count(v.views)), node('span', signed(v.h1)), node('span', signed(v.h24)), node('span', '♥' + count(v.likes)), node('span', '💬' + count(v.comments)));
+          ['累計', '1時間', (base24?.span || 24) + '時間', '高評価', 'コメント'].forEach((k, j) => nums.children[j].dataset.k = k);
+          return ytLink(v.id, thumbOf(v), node2('span', 'other-title', node('span', v.title || 'タイトル未取得', 'video-name'), node('small', v.type), postedAt(v)), nums);
+        }));
       };
-      for (const [key, label] of [['total', '累計順'], ['h24', '24時間の伸び順']]) {
+      for (const [key, label] of [['new', '新しい順'], ['total', '累計順'], ['h24', '24時間の伸び順']]) {
         const b = officeButton(label, () => draw(key), 'btn');
         b.dataset.key = key;
         sorts.append(b);
       }
-      box.append(head, sorts, list);
-      draw(metricsSort.get(c.name) || 'total');
-      function videoRow(v, i) {
-        const wrap = node('details', '', 'video-row');
-        wrap.dataset.keep = 'video:' + c.name + ':' + v.id;
-        const row = node('summary', '', 'rank-row');
-        const thumb = node('span', '未取得', 'thumb');
-        if (v.thumbnail?.startsWith('https://i.ytimg.com/')) {
-          const img = new Image();
-          img.alt = '';
-          img.loading = 'lazy';
-          img.onerror = () => thumb.textContent = '未取得';
-          img.src = v.thumbnail;
-          thumb.replaceChildren(img);
-        }
-        const label = node('span', '');
-        label.append(node('span', v.title || 'タイトル未取得', 'video-name'), node('small', v.type));
-        if (v.publishedAt && Number.isFinite(Date.parse(v.publishedAt))) {
-          const time = node('time', publishFormat.format(new Date(v.publishedAt)) + ' 投稿');
-          time.dateTime = v.publishedAt;
-          time.title = '日本時間';
-          label.append(time);
-        }
-        const nums = node('span', '', 'rank-nums');
-        nums.append(node('strong', count(v.views)), node('span', signed(v.h1)), node('span', signed(v.h24)), node('span', valid(v.likes) ? '♥' + count(v.likes) : '未取得'));
-        ['累計', '1時間', '24時間', '高評価'].forEach((k, j) => nums.children[j].dataset.k = k);
-        row.append(node('b', String(i + 1)), thumb, label, nums);
-        const body = node('div', '', 'video-growth');
-        body.append(bars('1時間ごと', hourly([v.item])), bars('1日ごと', daily(dayPoints([v.item]))));
-        if (/^[\w-]{11}$/.test(v.id)) {
-          const link = node('a', 'YouTubeで開く ↗');
-          link.href = 'https://www.youtube.com/watch?v=' + v.id;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          body.append(link);
-        }
-        wrap.append(row, body);
-        return wrap;
-      }
+      box.append(node('summary', 'ほかの動画 ' + rows.length + '本（押すとYouTubeが開きます）'), sorts, list);
+      draw(metricsSort.get(c.name) || 'new');
       return box;
     }
-    const active = data.channels.filter(c => !c.paused), paused = data.channels.filter(c => c.paused);
+    function channelView(c) {
+      const view = node('section', '', 'ch-view');
+      view.style.setProperty('--tone', ['#83e8c1','#ffc263','#bbabff','#79d5ff'][data.channels.indexOf(c) % 4]);
+      const title = node('h3', c.name);
+      title.append(node('small', c.paused ? '休止中' : '運用中'));
+      const kpi = node('div', '', 'kpis');
+      const k = (label, value) => node2('div', '', node('small', label), node('strong', count(value)));
+      kpi.append(k('登録者', c.subscribers), k('総再生', total(c)), k('高評価', sumKnown(perItem(c, 'likes'))), k('コメント', sumKnown(perItem(c, 'comments'))));
+      const pulse = node('div', '', 'pulse');
+      const h1 = hourly(c.items).at(-1)?.value ?? null;
+      const p = (label, value, cls) => node2('div', cls || '', node('small', label), node2('strong', '', document.createTextNode(signed(value)), value === null ? '' : node('small', '回')));
+      pulse.append(p('この1時間の再生', h1, 'main'), p((base24?.span || 24) + '時間の再生', in24(c.items)), p('今日（途中）', daily(channelDays(c)).at(-1)?.value ?? null));
+      const rows = videoRows(c);
+      const newest = [...rows].sort((a, b) => published(b) - published(a));
+      const latest = node('section', '', 'latest-list');
+      latest.append(node2('h4', '', document.createTextNode('最新の動画 3本'), node('small', '同じ経過時間でのこれまでの動画の平均と比べています')), ...newest.slice(0, 3).map(v => latestCard(v, rows)));
+      view.append(title, kpi, pulse, growthChart(c), latest, otherList(c, newest.slice(3)));
+      return view;
+    }
+    // チャンネルの切り替え（選んだものは端末に覚える）
+    const active = data.channels.filter(c => !c.paused);
+    let chosen = localStorage.getItem('metricsChannel');
+    if (!data.channels.some(c => c.name === chosen)) chosen = (active[0] || data.channels[0]).name;
+    const picker = node('div', '', 'channel-picker');
+    picker.setAttribute('role', 'tablist');
+    const stage = node('div', '');
+    const choose = name => {
+      localStorage.setItem('metricsChannel', name);
+      Array.from(picker.children).forEach(b => b.setAttribute('aria-selected', String(b.dataset.name === name)));
+      stage.replaceChildren(channelView(data.channels.find(c => c.name === name)));
+    };
+    for (const c of [...active, ...data.channels.filter(c => c.paused)]) {
+      const b = officeButton('', () => choose(c.name), 'btn ch-tab' + (c.paused ? ' paused' : ''));
+      b.setAttribute('role', 'tab');
+      b.dataset.name = c.name;
+      b.append(node('span', c.name.replace(/（.+）/, '')), node('small', c.paused ? '休止中' : '登録者 ' + count(c.subscribers)));
+      picker.append(b);
+    }
+    choose(chosen);
+    // 全体の合計は一番下に畳んでおく
+    const totals = node('details', '', 'totals');
+    totals.dataset.keep = 'totals';
     const allItems = active.flatMap(c => c.items);
-    const totalDays = (() => {
-      const per = active.map(c => new Map(channelDays(c).map(p => [p.date, p.views])));
-      const dates = [...new Set(per.flatMap(m => [...m.keys()]))].sort();
-      return dates.map(date => ({date, views:sum(per.map(m => m.get(date) ?? null)), today:date === now.t.slice(0, 10)}));
-    })();
-    const known = active.map(c => c.subscribers).filter(valid);
-    hero.replaceChildren(stat('運用中の総再生', sum(active.map(total)), active.length + 'チャンネル'),
-      stat('高評価（合計）', likeSum(active), '運用中の公開分'),
-      stat('登録者合計（人）', sum(known), '取得済み ' + known.length + ' / ' + active.length + 'ch'));
-    const overview = node('section', '', 'growth-overview');
-    overview.append(node('h3', '運用中の伸び（合計）'), growthStats(allItems, totalDays));
-    const pair = node('div', '', 'growth-pair');
-    pair.append(bars('1時間ごとの伸び（直近24時間）', hourly(allItems)), bars('1日ごとの伸び（直近14日）', daily(totalDays), '各日の最終取得どうし・右端は今日の途中'));
-    overview.append(pair);
-    grid.replaceChildren(...active.map(channelCard));
-    const pausedBox = node('details', '', 'paused-channels');
-    pausedBox.dataset.keep = 'paused';
-    pausedBox.append(node('summary', '休止中のチャンネル ' + paused.length + '　' + paused.map(c => c.name.replace(/（.+）/, '')).join('・')));
-    const pausedGrid = node('div', '', 'channel-grid');
-    pausedGrid.replaceChildren(...paused.map(channelCard));
-    pausedBox.append(pausedGrid);
+    totals.append(node('summary', '運用中' + active.length + 'チャンネルの合計'),
+      node('p', '総再生 ' + count(sum(active.map(total))) + '回　この1時間 ' + signed(hourly(allItems).at(-1)?.value ?? null) + '回　' + (base24?.span || 24) + '時間 ' + signed(in24(allItems)) + '回　登録者 ' + count(sumKnown(active.map(c => c.subscribers))) + '人', 'small'));
     const stamp = node('p', '', 'muted small metrics-stamp');
-    stamp.append(node('strong', shown(data.updated) + ' 時点'), document.createTextNode('　YouTube 公開値は毎時00分に取得します（この回の取得 ' + data.updated.slice(11, 16) + '）｜集計対象は登録済み動画です。'));
+    stamp.append(node('strong', shown(data.updated) + ' 時点'), document.createTextNode('　YouTube 公開値は毎時00分に取得します（この回の取得 ' + data.updated.slice(11, 16) + '）'));
     const wasOpen = new Set([...box.querySelectorAll('details[open][data-keep]')].map(d => d.dataset.keep));
-    box.replaceChildren(stamp, hero, overview, node('h3', '運用中 ' + active.length + 'チャンネル', 'group-title'), grid, pausedBox,
-      node('p', '1時間ごと・1日ごとの伸びは毎時の取得値の差です（取得できなかった時間は空欄）。高評価は公開ページの値で、Studio の数と1〜2ずれることがあります。収益化の視聴時間・有効Shorts再生数は未取得です。', 'muted small'));
+    box.replaceChildren(stamp, picker, stage, totals,
+      node('p', '伸びは毎時の取得値の差です（取得できなかった時間は線が切れます）。' + (base24 && base24.span !== 24 ? '24時間前の枠が欠けているため、今は' + base24.span + '時間前の枠と比べています。' : '') + '高評価は公開ページの値で、Studio の数と1〜2ずれることがあります。', 'muted small'));
     box.querySelectorAll('details[data-keep]').forEach(d => { if (wasOpen.has(d.dataset.keep)) d.open = true; });
     metricsUpdated = data.updated;
     const age = metricsAgeMinutes();
